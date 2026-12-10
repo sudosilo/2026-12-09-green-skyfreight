@@ -55,6 +55,9 @@
   .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .zoombar { position: fixed; right: 10px; top: 64px; z-index: 5; display: flex; flex-direction: column; gap: 6px; }
   .zoombar button { width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; }
+  .alert { position: fixed; left: 50%; transform: translateX(-50%); top: 60px; z-index: 6; background: #fff;
+    color: var(--danger); border: 2px solid var(--danger); border-radius: 12px; padding: 8px 14px; font-weight: 700;
+    font-size: 14px; box-shadow: 0 4px 14px rgba(210,60,60,0.25); max-width: 70vw; text-align: center; cursor: pointer; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); top: 76px; z-index: 7;
     background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px;
     opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
@@ -94,6 +97,7 @@
 </div>
 
 <div class="zoombar"><button id="zoomIn">+</button><button id="zoomOut">&minus;</button></div>
+<div class="alert hidden" id="alert"></div>
 <div class="toast" id="toast"></div>
 
 <div class="overlay" id="startScreen">
@@ -744,6 +748,7 @@
     for (const c of S.cities) if (c.active) {
       spawn(c, dt);
       if (c.queue.length > capOf(c)) {
+        if (c.overload === 0) toast(c.name + ' is over capacity! ' + OVERLOAD_LIMIT + 's to fix it');
         c.overload += dt;
         if (c.overload >= OVERLOAD_LIMIT) return gameOver(c);
       } else c.overload = Math.max(0, c.overload - dt * 0.5);
@@ -926,6 +931,8 @@
       ctx.beginPath();
       ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.overload / OVERLOAD_LIMIT));
       ctx.strokeStyle = COL.danger; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '700 12px system-ui'; ctx.fillStyle = COL.danger;
+      ctx.fillText(Math.ceil(OVERLOAD_LIMIT - c.overload) + 's', x - 8, y - 17);
     }
     ctx.beginPath();
     if (c.port) { ctx.rect(x - 6.5, y - 6.5, 13, 13); } else { ctx.arc(x, y, 7, 0, Math.PI * 2); }
@@ -1212,10 +1219,28 @@
       const sub = S.speed;
       for (let i = 0; i < sub; i++) step(dt);
     }
-    draw(); hud();
+    draw(); hud(); alertBar();
     if (S.selected !== null && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) renderSheetSoft();
     requestAnimationFrame(frame);
   }
+  // GREEN PHONE EDIT: countdown banner for the airport closest to collapse; tap it to fly there
+  let alertCity = null;
+  function alertBar() {
+    const el = $('alert');
+    let worst = null;
+    for (const c of S.cities) if (c.active && c.overload > 0 && (!worst || c.overload > worst.overload)) worst = c;
+    if (!worst || S.over) { el.classList.add('hidden'); alertCity = null; return; }
+    const n = S.cities.filter(c => c.active && c.overload > 0).length;
+    alertCity = worst;
+    el.textContent = worst.name + ' overflowing: ' + Math.ceil(OVERLOAD_LIMIT - worst.overload) + 's' +
+      (n > 1 ? ' (+' + (n - 1) + ' more)' : '') + '. Tap to go there';
+    el.classList.remove('hidden');
+  }
+  $('alert').onclick = () => {
+    if (!alertCity) return;
+    projection.rotate([-alertCity.lon, -alertCity.lat, 0]); zoom = Math.max(zoom, 2.5); applyZoom();
+    S.selected = alertCity.id; S.selectedRoute = null; S.pending = null; S.selectedCanal = null; renderSheet();
+  };
   function renderSheetSoft() {
     // refresh waiting counts without rebuilding buttons too often
     if (S.selected === null || !S.cities[S.selected].active) return;
