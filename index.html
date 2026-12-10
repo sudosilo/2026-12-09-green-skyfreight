@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SkyFreight</title>
+<!-- GREEN PHONE EDIT: SkyFreight v1, globe logistics sim with planes and ships -->
+<style>
+  :root {
+    --bg: #eef4f8;
+    --ocean: #cfe6f3;
+    --ocean-edge: #a9cfe4;
+    --land: #f6f1e4;
+    --land-edge: #c9bfa6;
+    --ink: #1d2a33;
+    --muted: #5c6b75;
+    --panel: #ffffff;
+    --line: #d6dee4;
+    --plane: #2f6fdb;
+    --ship: #0f8a6a;
+    --pax: #2f6fdb;
+    --mail: #e09a1a;
+    --freight: #8a5a2b;
+    --danger: #d23c3c;
+    --accent: #1d2a33;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 6px;
+    align-items: center; padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top));
+    background: rgba(255,255,255,0.92); border-bottom: 1px solid var(--line); z-index: 5; }
+  .stat { font-weight: 700; font-size: 15px; margin-right: 6px; white-space: nowrap; }
+  .stat small { font-weight: 500; color: var(--muted); font-size: 11px; display: block; line-height: 1; }
+  .spacer { flex: 1; }
+  button { font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--line); background: #fff;
+    color: var(--ink); border-radius: 10px; padding: 8px 11px; min-height: 38px; }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.plane.on { background: var(--plane); border-color: var(--plane); }
+  button.ship.on { background: var(--ship); border-color: var(--ship); }
+  button:disabled { opacity: 0.45; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--panel);
+    border-top: 1px solid var(--line); padding: 12px 14px; padding-bottom: max(12px, env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 20px rgba(0,0,0,0.06); }
+  .sheet h3 { margin: 0 0 4px; font-size: 16px; }
+  .sheet p { margin: 2px 0 8px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 10px; font-size: 13px; margin-bottom: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); top: 76px; z-index: 7;
+    background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
+  .toast.show { opacity: 0.95; }
+  .overlay { position: fixed; inset: 0; z-index: 8; background: rgba(238,244,248,0.94); display: flex;
+    align-items: center; justify-content: center; padding: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; max-width: 420px; width: 100%; }
+  .card h1 { margin: 0 0 6px; font-size: 26px; }
+  .card p { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 6px 0; }
+  .card button { width: 100%; margin-top: 12px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <div class="stat" id="money">$0<small>cash</small></div>
+  <div class="stat" id="week">W1<small>week</small></div>
+  <div class="stat" id="delivered">0<small>delivered</small></div>
+  <div class="spacer"></div>
+  <button class="plane on" id="modePlane">Plane</button>
+  <button class="ship" id="modeShip">Ship</button>
+  <button id="speedBtn">1x</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <h3 id="sheetTitle">Build your network</h3>
+  <p id="sheetText">Drag to spin the globe, pinch to zoom. Pick Plane or Ship, then tap two cities to open a route.</p>
+  <div class="chips">
+    <span class="chip"><span class="dot" style="background:var(--pax)"></span>Passengers</span>
+    <span class="chip"><span class="dot" style="background:var(--mail)"></span>Mail</span>
+    <span class="chip"><span class="sq" style="background:var(--freight)"></span>Freight</span>
+  </div>
+  <div class="row" id="sheetButtons"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="startScreen">
+  <div class="card">
+    <h1>SkyFreight</h1>
+    <p>Run a global logistics network. Passengers and mail want speed, so they fly. Freight piles up at ports, and ships haul it by the boatload.</p>
+    <p>Planes are fast and small. Ships are slow and huge, sail only between ports, and need open water. Cargo transfers between routes on its own.</p>
+    <p>If a city stays overcrowded too long, the network collapses. New cities join every week.</p>
+    <button class="on" id="startBtn">Start</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="card">
+    <h1>Network down</h1>
+    <p id="endText"></p>
+    <button class="on" id="restartBtn">Play again</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+// GREEN PHONE EDIT: game logic
+(function () {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const C = name => css.getPropertyValue(name).trim();
+  const COL = {
+    ocean: C('--ocean'), oceanEdge: C('--ocean-edge'), land: C('--land'), landEdge: C('--land-edge'),
+    ink: C('--ink'), muted: C('--muted'), plane: C('--plane'), ship: C('--ship'),
+    pax: C('--pax'), mail: C('--mail'), freight: C('--freight'), danger: C('--danger')
+  };
+
+  const CITY_DATA = [
+    ['New York', 40.71, -74.01, 1], ['Chicago', 41.88, -87.63, 0], ['London', 51.51, -0.13, 0],
+    ['Rotterdam', 51.92, 4.48, 1], ['Madrid', 40.42, -3.70, 0], ['Miami', 25.76, -80.19, 1],
+    ['Toronto', 43.65, -79.38, 0], ['Paris', 48.86, 2.35, 0], ['Reykjavik', 64.15, -21.94, 1],
+    ['Berlin', 52.52, 13.40, 0], ['Rome', 41.90, 12.50, 0], ['Los Angeles', 34.05, -118.24, 1],
+    ['Mexico City', 19.43, -99.13, 0], ['Bogota', 4.71, -74.07, 0], ['Istanbul', 41.01, 28.98, 1],
+    ['Lagos', 6.52, 3.38, 1], ['Rio de Janeiro', -22.91, -43.17, 1], ['Sao Paulo', -23.55, -46.63, 0],
+    ['Cairo', 30.04, 31.24, 0], ['Moscow', 55.76, 37.62, 0], ['Vancouver', 49.28, -123.12, 1],
+    ['Lima', -12.05, -77.04, 1], ['Buenos Aires', -34.60, -58.38, 1], ['Dubai', 25.20, 55.27, 1],
+    ['Cape Town', -33.92, 18.42, 1], ['Nairobi', -1.29, 36.82, 0], ['Mumbai', 19.08, 72.88, 1],
+    ['Delhi', 28.61, 77.21, 0], ['Anchorage', 61.22, -149.90, 1], ['Honolulu', 21.31, -157.86, 1],
+    ['Singapore', 1.35, 103.82, 1], ['Bangkok', 13.76, 100.50, 0], ['Hong Kong', 22.32, 114.17, 1],
+    ['Shanghai', 31.23, 121.47, 1], ['Beijing', 39.90, 116.40, 0], ['Seoul', 37.57, 126.98, 0],
+    ['Tokyo', 35.68, 139.69, 1], ['Jakarta', -6.21, 106.85, 1], ['Perth', -31.95, 115.86, 1],
+    ['Sydney', -33.87, 151.21, 1], ['Auckland', -36.85, 174.76, 1]
+  ];
+  const START_COUNT = 6;
+
+  const VEH = {
+    plane: { name: 'Plane', speed: 900, cost: 150, cap: { pax: 8, mail: 6, freight: 2 }, color: () => COL.plane },
+    ship:  { name: 'Ship',  speed: 230, cost: 220, cap: { pax: 0, mail: 4, freight: 30 }, color: () => COL.ship }
+  };
+  const PAY = { pax: 12, mail: 9, freight: 6 };
+  const CITY_CAP = 30;
+  const OVERLOAD_LIMIT = 30;
+  const WEEK_LEN = 60;
+
+  let land = null;
+  let W = 0, H = 0, DPR = 1;
+  const projection = d3.geoOrthographic().clipAngle(90).precision(0.5);
+  const path = d3.geoPath(projection, ctx);
+  let baseScale = 1, zoom = 1;
+
+  let S;
+  function newState() {
+    const cities = CITY_DATA.map((c, i) => ({
+      id: i, name: c[0], lat: c[1], lon: c[2], port: !!c[3],
+      active: i < START_COUNT, queue: [], overload: 0, spawnT: Math.random() * 3
+    }));
+    return {
+      cities, routes: [], vehicles: [], money: 600, delivered: 0, time: 0, week: 1,
+      speed: 1, paused: false, mode: 'plane', selected: null, selectedRoute: null,
+      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0
+    };
+  }
+
+  function km(a, b) { return d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 6371; }
+  function activeCities() { return S.cities.filter(c => c.active); }
+
+  // ---------- routing (with transfers) ----------
+  function carries(type, mode) { return VEH[mode].cap[type] > 0; }
+  function nextHop(type, from, dest) {
+    const key = type + '|' + from + '|' + dest;
+    if (S.hopCache.has(key)) return S.hopCache.get(key);
+    const adj = new Map();
+    for (const r of S.routes) {
+      if (!carries(type, r.mode)) continue;
+      if (!S.vehicles.some(v => v.route === r)) continue;
+      if (!adj.has(r.a)) adj.set(r.a, []);
+      if (!adj.has(r.b)) adj.set(r.b, []);
+      adj.get(r.a).push(r.b); adj.get(r.b).push(r.a);
+    }
+    // BFS from dest back to from, so we get the first hop
+    const prev = new Map([[dest, -1]]);
+    const q = [dest];
+    while (q.length) {
+      const n = q.shift();
+      if (n === from) break;
+      for (const m of adj.get(n) || []) if (!prev.has(m)) { prev.set(m, n); q.push(m); }
+    }
+    const hop = prev.has(from) && from !== dest ? prev.get(from) : -1;
+    S.hopCache.set(key, hop);
+    return hop;
+  }
+  function networkChanged() { S.hopCache.clear(); }
+
+  // ---------- sea lane check ----------
+  function seaLaneOk(a, b) {
+    if (!land) return true;
+    const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
+    // a point blocks the lane only if it is deep inland, so coast hugging lanes still work
+    const deep = p => {
+      if (!d3.geoContains(land, p)) return false;
+      const k = 2.5, cx = k / Math.max(0.2, Math.cos(p[1] * Math.PI / 180));
+      return [[cx, 0], [-cx, 0], [0, k], [0, -k]].every(([dx, dy]) => d3.geoContains(land, [p[0] + dx, p[1] + dy]));
+    };
+    const n = 80; let hits = 0;
+    for (let i = 4; i <= n - 4; i++) if (deep(interp(i / n))) hits++;
+    return hits <= 8;
+  }
+
+  // ---------- actions ----------
+  function routeCost(a, b, mode) {
+    const d = km(a, b);
+    return Math.round(mode === 'plane' ? 60 + d / 80 : 40 + d / 140);
+  }
+  function findRoute(a, b, mode) {
+    return S.routes.find(r => r.mode === mode && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
+  }
+  function buildRoute(ca, cb) {
+    const mode = S.mode;
+    const existing = findRoute(ca.id, cb.id, mode);
+    if (existing) { selectRoute(existing); return; }
+    if (mode === 'ship') {
+      if (!ca.port || !cb.port) { toast('Ships need a port at both ends'); return; }
+      if (!seaLaneOk(ca, cb)) { toast('No open sea lane between those ports'); return; }
+    }
+    const cost = routeCost(ca, cb, mode);
+    if (S.money < cost) { toast('Need $' + cost + ' for that route'); return; }
+    S.money -= cost;
+    const r = { id: Date.now() + Math.random(), a: ca.id, b: cb.id, mode, dist: km(ca, cb) };
+    S.routes.push(r);
+    addVehicle(r, true);
+    toast(VEH[mode].name + ' route opened: ' + ca.name + ' to ' + cb.name);
+    selectRoute(r);
+  }
+  function addVehicle(r, free) {
+    const spec = VEH[r.mode];
+    if (!free) {
+      if (S.money < spec.cost) { toast('Need $' + spec.cost + ' for a ' + spec.name.toLowerCase()); return; }
+      S.money -= spec.cost;
+    }
+    const count = S.vehicles.filter(v => v.route === r).length;
+    S.vehicles.push({ route: r, at: count % 2 === 0 ? r.a : r.b, to: count % 2 === 0 ? r.b : r.a,
+      t: 0, state: 'load', wait: 0.6 + count * 0.4, cargo: [] });
+    networkChanged();
+    if (S.selectedRoute === r) renderSheet();
+  }
+  function removeRoute(r) {
+    const vs = S.vehicles.filter(v => v.route === r);
+    let refund = Math.round(routeCost(S.cities[r.a], S.cities[r.b], r.mode) * 0.4 + vs.length * VEH[r.mode].cost * 0.4);
+    for (const v of vs) {
+      // cargo in transit goes back to the nearest end
+      const home = v.state === 'move' && v.t > 0.5 ? v.to : v.at;
+      for (const it of v.cargo) S.cities[home].queue.push(it);
+    }
+    S.vehicles = S.vehicles.filter(v => v.route !== r);
+    S.routes = S.routes.filter(x => x !== r);
+    S.money += refund;
+    networkChanged();
+    toast('Route closed, refunded $' + refund);
+    S.selectedRoute = null; renderSheet();
+  }
+
+  // ---------- simulation ----------
+  function spawn(c, dt) {
+    c.spawnT -= dt;
+    if (c.spawnT > 0) return;
+    const act = activeCities().filter(x => x !== c);
+    c.spawnT = Math.max(1.1, 4.2 - S.time / 450) * (0.6 + Math.random() * 0.8);
+    if (!act.length) return;
+    let r = Math.random(), type;
+    const fr = c.port ? 0.38 : 0.12;
+    if (r < fr) type = 'freight'; else if (r < fr + 0.27) type = 'mail'; else type = 'pax';
+    let pool = act;
+    if (type === 'freight' && c.port && Math.random() < 0.75) {
+      const ports = act.filter(x => x.port);
+      if (ports.length) pool = ports;
+    }
+    const dest = pool[Math.floor(Math.random() * pool.length)];
+    const n = type === 'freight' ? 2 : 1;
+    for (let i = 0; i < n; i++) c.queue.push({ type, dest: dest.id, origin: c.id, born: S.time });
+  }
+
+  function vehicleStep(v, dt) {
+    const spec = VEH[v.route.mode];
+    if (v.state === 'load') {
+      v.wait -= dt;
+      if (v.wait > 0) return;
+      const city = S.cities[v.at];
+      // unload
+      const keep = [];
+      for (const it of v.cargo) {
+        if (it.dest === city.id) {
+          const d = km(S.cities[it.origin], S.cities[it.dest]);
+          let pay = PAY[it.type] * (1 + d / 2500);
+          if (it.type === 'mail' && S.time - it.born > 90) pay *= 0.5;
+          if (it.type === 'pax' && S.time - it.born > 120) pay *= 0.6;
+          pay = Math.round(pay);
+          S.money += pay; S.revenueWeek += pay; S.delivered++;
+          floaters.push({ city: city.id, text: '+$' + pay, life: 1.2 });
+        } else keep.push(it);
+      }
+      for (const it of keep) city.queue.push(it); // transfer drop-off
+      v.cargo = [];
+      // load
+      const room = { ...spec.cap };
+      const stay = [];
+      for (const it of city.queue) {
+        if (room[it.type] > 0 && nextHop(it.type, city.id, it.dest) === v.to) {
+          v.cargo.push(it); room[it.type]--;
+        } else stay.push(it);
+      }
+      city.queue = stay;
+      v.state = 'move'; v.t = 0;
+      return;
+    }
+    v.t += (spec.speed * dt) / Math.max(v.route.dist, 200);
+    if (v.t >= 1) {
+      const from = v.at; v.at = v.to; v.to = from; v.t = 0;
+      v.state = 'load'; v.wait = v.route.mode === 'ship' ? 1.4 : 0.7;
+    }
+  }
+
+  function step(dt) {
+    if (S.over) return;
+    S.time += dt;
+    for (const c of S.cities) if (c.active) {
+      spawn(c, dt);
+      if (c.queue.length > CITY_CAP) {
+        c.overload += dt;
+        if (c.overload >= OVERLOAD_LIMIT) return gameOver(c);
+      } else c.overload = Math.max(0, c.overload - dt * 0.5);
+    }
+    for (const v of S.vehicles) vehicleStep(v, dt);
+    if (S.time >= S.nextUnlock) {
+      S.nextUnlock += WEEK_LEN; S.week++;
+      const bonus = 120 + S.week * 20;
+      S.money += bonus;
+      const c = unlockCity();
+      toast('Week ' + S.week + ': +$' + bonus + (c ? ', ' + c.name + ' joined' + (c.port ? ' (port)' : '') : ''));
+      S.revenueWeek = 0;
+    }
+    for (const f of floaters) f.life -= dt;
+    floaters = floaters.filter(f => f.life > 0);
+  }
+
+  function unlockCity() {
+    const act = activeCities();
+    const locked = S.cities.filter(c => !c.active);
+    if (!locked.length) return null;
+    locked.sort((x, y) => Math.min(...act.map(a => km(a, x))) - Math.min(...act.map(a => km(a, y))));
+    const pick = locked[Math.floor(Math.random() * Math.min(4, locked.length))];
+    pick.active = true;
+    return pick;
+  }
+
+  function gameOver(c) {
+    S.over = true;
+    document.getElementById('endText').textContent =
+      c.name + ' was overwhelmed. You made it to week ' + S.week + ' and delivered ' + S.delivered +
+      ' loads with ' + S.routes.length + ' routes and ' + S.vehicles.length + ' vehicles.';
+    document.getElementById('endScreen').classList.remove('hidden');
+  }
+
+  // ---------- rendering ----------
+  let floaters = [];
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    baseScale = Math.min(W, H - 150) * 0.44;
+    applyZoom();
+  }
+  function applyZoom() {
+    projection.scale(baseScale * zoom).translate([W / 2, 60 + (H - 60 - sheetH()) / 2]);
+  }
+  function sheetH() { const s = document.getElementById('sheet'); return s ? s.offsetHeight : 120; }
+
+  function visible(lon, lat) {
+    const r = projection.rotate();
+    return d3.geoDistance([lon, lat], [-r[0], -r[1]]) < Math.PI / 2 - 0.02;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+    ctx.fillRect(0, 0, W, H);
+    // ocean
+    ctx.beginPath(); path({ type: 'Sphere' });
+    ctx.fillStyle = COL.ocean; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = COL.oceanEdge; ctx.stroke();
+    // graticule
+    ctx.beginPath(); path(d3.geoGraticule10());
+    ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(80,130,160,0.15)'; ctx.stroke();
+    // land
+    if (land) {
+      ctx.beginPath(); path(land);
+      ctx.fillStyle = COL.land; ctx.fill();
+      ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
+    }
+    // routes
+    for (const r of S.routes) {
+      const a = S.cities[r.a], b = S.cities[r.b];
+      ctx.beginPath(); path({ type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] });
+      const sel = S.selectedRoute === r;
+      ctx.lineWidth = sel ? 4 : 2.2;
+      ctx.strokeStyle = r.mode === 'plane' ? COL.plane : COL.ship;
+      ctx.globalAlpha = sel ? 0.95 : 0.55;
+      if (r.mode === 'ship') ctx.setLineDash([7, 5]); else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    // vehicles
+    for (const v of S.vehicles) {
+      const a = S.cities[v.at], b = S.cities[v.to];
+      const t = v.state === 'move' ? v.t : 0;
+      const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
+      const p = interp(t);
+      if (!visible(p[0], p[1])) continue;
+      const xy = projection(p);
+      const ahead = projection(interp(Math.min(1, t + 0.02)));
+      const ang = ahead ? Math.atan2(ahead[1] - xy[1], ahead[0] - xy[0]) : 0;
+      drawVehicle(xy[0], xy[1], ang, v);
+    }
+    // cities
+    for (const c of S.cities) {
+      if (!c.active || !visible(c.lon, c.lat)) continue;
+      const [x, y] = projection([c.lon, c.lat]);
+      drawCity(c, x, y);
+    }
+    // pending selection line
+    for (const f of floaters) {
+      const c = S.cities[f.city];
+      if (!visible(c.lon, c.lat)) continue;
+      const [x, y] = projection([c.lon, c.lat]);
+      ctx.globalAlpha = Math.min(1, f.life);
+      ctx.fillStyle = '#1a7f3c'; ctx.font = '600 12px system-ui';
+      ctx.fillText(f.text, x + 10, y - 14 - (1.2 - f.life) * 18);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawVehicle(x, y, ang, v) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    const col = VEH[v.route.mode].color();
+    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (v.route.mode === 'plane') {
+      ctx.moveTo(8, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath();
+    } else {
+      ctx.moveTo(9, 0); ctx.lineTo(4, -4.5); ctx.lineTo(-8, -4.5); ctx.lineTo(-8, 4.5); ctx.lineTo(4, 4.5); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (v.cargo.length) {
+      ctx.fillStyle = COL.ink; ctx.font = '600 10px system-ui';
+      ctx.fillText(v.cargo.length, x + 8, y + 12);
+    }
+  }
+
+  function drawCity(c, x, y) {
+    const sel = S.selected === c.id;
+    const load = c.queue.length / CITY_CAP;
+    // overload ring
+    if (c.overload > 0) {
+      ctx.beginPath();
+      ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.overload / OVERLOAD_LIMIT));
+      ctx.strokeStyle = COL.danger; ctx.lineWidth = 3; ctx.stroke();
+    }
+    ctx.beginPath();
+    if (c.port) { ctx.rect(x - 6.5, y - 6.5, 13, 13); } else { ctx.arc(x, y, 7, 0, Math.PI * 2); }
+    ctx.fillStyle = sel ? COL.ink : '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = load > 1 ? COL.danger : COL.ink; ctx.stroke();
+    if (c.port) {
+      ctx.fillStyle = sel ? '#fff' : COL.ship;
+      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.font = '600 11px system-ui'; ctx.fillStyle = COL.ink;
+    ctx.fillText(c.name, x + 10, y + 4);
+    // queue pips
+    const counts = { pax: 0, mail: 0, freight: 0 };
+    for (const it of c.queue) counts[it.type]++;
+    let px = x + 10, py = y + 10;
+    for (const type of ['pax', 'mail', 'freight']) {
+      const n = Math.min(counts[type], 12);
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = COL[type];
+        if (type === 'freight') ctx.fillRect(px, py, 5, 5);
+        else { ctx.beginPath(); ctx.arc(px + 2.5, py + 2.5, 2.5, 0, Math.PI * 2); ctx.fill(); }
+        px += 6;
+      }
+    }
+    if (c.queue.length > 36) {
+      ctx.fillStyle = COL.danger; ctx.fillText('+' + (c.queue.length - 36), px + 2, py + 6);
+    }
+  }
+
+  // ---------- UI ----------
+  const $ = id => document.getElementById(id);
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  function hud() {
+    $('money').firstChild.nodeValue = '$' + S.money.toLocaleString();
+    $('week').firstChild.nodeValue = 'W' + S.week;
+    $('delivered').firstChild.nodeValue = String(S.delivered);
+  }
+  function setMode(m) {
+    S.mode = m;
+    $('modePlane').classList.toggle('on', m === 'plane');
+    $('modeShip').classList.toggle('on', m === 'ship');
+    if (S.selected === null && !S.selectedRoute) renderSheet();
+  }
+  function btn(label, fn, disabled) {
+    const b = document.createElement('button'); b.textContent = label; b.onclick = fn; b.disabled = !!disabled;
+    return b;
+  }
+  function renderSheet() {
+    const title = $('sheetTitle'), text = $('sheetText'), row = $('sheetButtons');
+    row.innerHTML = '';
+    if (S.selectedRoute) {
+      const r = S.selectedRoute, a = S.cities[r.a], b = S.cities[r.b];
+      const n = S.vehicles.filter(v => v.route === r).length;
+      const spec = VEH[r.mode];
+      title.textContent = a.name + ' to ' + b.name;
+      text.textContent = spec.name + ' route, ' + Math.round(r.dist).toLocaleString() + ' km, ' + n + ' ' +
+        spec.name.toLowerCase() + (n === 1 ? '' : 's') + '. Each ' + spec.name.toLowerCase() + ' carries ' +
+        (spec.cap.pax ? spec.cap.pax + ' passengers, ' : '') + spec.cap.mail + ' mail, ' + spec.cap.freight + ' freight.';
+      row.append(btn('Add ' + spec.name.toLowerCase() + ' $' + spec.cost, () => { addVehicle(r); renderSheet(); }, S.money < spec.cost));
+      row.append(btn('Close route', () => removeRoute(r)));
+      row.append(btn('Done', () => { S.selectedRoute = null; renderSheet(); }));
+    } else if (S.selected !== null) {
+      const c = S.cities[S.selected];
+      const counts = { pax: 0, mail: 0, freight: 0 };
+      for (const it of c.queue) counts[it.type]++;
+      title.textContent = c.name + (c.port ? ' (port)' : '');
+      text.textContent = 'Waiting: ' + counts.pax + ' passengers, ' + counts.mail + ' mail, ' + counts.freight +
+        ' freight. Now tap another city to open a ' + (S.mode === 'plane' ? 'plane' : 'ship') + ' route, or tap here again to cancel.';
+      const mine = S.routes.filter(r => r.a === c.id || r.b === c.id);
+      for (const r of mine.slice(0, 4)) {
+        const o = S.cities[r.a === c.id ? r.b : r.a];
+        row.append(btn((r.mode === 'plane' ? 'Air: ' : 'Sea: ') + o.name, () => { S.selected = null; selectRoute(r); }));
+      }
+    } else {
+      title.textContent = S.mode === 'plane' ? 'Plane mode' : 'Ship mode';
+      text.textContent = S.mode === 'plane'
+        ? 'Tap two cities to open a plane route. Planes are fast and carry passengers, mail and a little freight.'
+        : 'Tap two ports (square cities) to open a shipping lane. Ships are slow but haul 30 freight at a time.';
+    }
+    applyZoom();
+  }
+  function selectRoute(r) { S.selectedRoute = r; S.selected = null; renderSheet(); }
+
+  function cityAt(x, y) {
+    let best = null, bd = 22;
+    for (const c of S.cities) {
+      if (!c.active || !visible(c.lon, c.lat)) continue;
+      const [cx, cy] = projection([c.lon, c.lat]);
+      const d = Math.hypot(cx - x, cy - y);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  function routeAt(x, y) {
+    let best = null, bd = 14;
+    for (const r of S.routes) {
+      const a = S.cities[r.a], b = S.cities[r.b];
+      const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
+      for (let i = 0; i <= 40; i++) {
+        const p = interp(i / 40);
+        if (!visible(p[0], p[1])) continue;
+        const [px, py] = projection(p);
+        const d = Math.hypot(px - x, py - y);
+        if (d < bd) { bd = d; best = r; }
+      }
+    }
+    return best;
+  }
+
+  function tap(x, y) {
+    if (S.over) return;
+    const c = cityAt(x, y);
+    if (c) {
+      if (S.selected === null) { S.selected = c.id; S.selectedRoute = null; }
+      else if (S.selected === c.id) { S.selected = null; }
+      else { const a = S.cities[S.selected]; S.selected = null; buildRoute(a, c); }
+      renderSheet(); return;
+    }
+    const r = routeAt(x, y);
+    if (r) { selectRoute(r); return; }
+    S.selected = null; S.selectedRoute = null; renderSheet();
+  }
+
+  // pointer: drag rotate, pinch zoom, tap select
+  const pts = new Map();
+  let dragStart = null, pinchStart = null, moved = 0;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { dragStart = { x: e.clientX, y: e.clientY, rot: projection.rotate() }; moved = 0; }
+    if (pts.size === 2) {
+      const [p, q] = [...pts.values()];
+      pinchStart = { d: Math.hypot(p.x - q.x, p.y - q.y), zoom };
+      dragStart = null; moved = 99;
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && pinchStart) {
+      const [p, q] = [...pts.values()];
+      zoom = Math.max(0.7, Math.min(4, pinchStart.zoom * Math.hypot(p.x - q.x, p.y - q.y) / pinchStart.d));
+      applyZoom();
+    } else if (dragStart) {
+      const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+      moved = Math.max(moved, Math.hypot(dx, dy));
+      const k = 0.25 / zoom;
+      const r = dragStart.rot;
+      projection.rotate([r[0] + dx * k, Math.max(-85, Math.min(85, r[1] - dy * k)), r[2]]);
+    }
+  });
+  function up(e) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size === 0) {
+      if (moved < 8 && dragStart) tap(e.clientX, e.clientY);
+      dragStart = null; pinchStart = null;
+    }
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.7, Math.min(4, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); applyZoom();
+  }, { passive: false });
+
+  $('modePlane').onclick = () => setMode('plane');
+  $('modeShip').onclick = () => setMode('ship');
+  const SPEEDS = [1, 2, 3, 0];
+  $('speedBtn').onclick = () => {
+    const i = (SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length;
+    S.speed = SPEEDS[i];
+    $('speedBtn').textContent = S.speed === 0 ? 'Paused' : S.speed + 'x';
+    $('speedBtn').classList.toggle('on', S.speed === 0);
+  };
+  $('startBtn').onclick = () => { $('startScreen').classList.add('hidden'); running = true; };
+  $('restartBtn').onclick = () => {
+    S = newState(); $('endScreen').classList.add('hidden');
+    $('speedBtn').textContent = '1x'; $('speedBtn').classList.remove('on');
+    setMode('plane'); renderSheet(); focusStart(); running = true;
+  };
+
+  function focusStart() { projection.rotate([38, -38, 0]); zoom = 1.5; applyZoom(); }
+
+  // ---------- loop ----------
+  let running = false, last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (running && S.speed > 0) {
+      const sub = S.speed;
+      for (let i = 0; i < sub; i++) step(dt);
+    }
+    draw(); hud();
+    if (S.selected !== null && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) renderSheetSoft();
+    requestAnimationFrame(frame);
+  }
+  function renderSheetSoft() {
+    // refresh waiting counts without rebuilding buttons too often
+    if (S.selected === null) return;
+    const c = S.cities[S.selected];
+    const counts = { pax: 0, mail: 0, freight: 0 };
+    for (const it of c.queue) counts[it.type]++;
+    $('sheetText').textContent = 'Waiting: ' + counts.pax + ' passengers, ' + counts.mail + ' mail, ' + counts.freight +
+      ' freight. Now tap another city to open a ' + S.mode + ' route, or tap here again to cancel.';
+  }
+
+  // GREEN PHONE EDIT: debug hook for testing
+  window.SKYFREIGHT = { get state() { return S; }, projection, tap };
+  S = newState();
+  window.addEventListener('resize', resize);
+  resize(); focusStart(); renderSheet();
+  requestAnimationFrame(frame);
+
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')
+    .then(r => r.json())
+    .then(t => { land = topojson.feature(t, t.objects.land); })
+    .catch(() => toast('Map outlines did not load, game still works'));
+})();
+</script>
+</body>
+</html>
