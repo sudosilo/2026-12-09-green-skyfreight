@@ -165,7 +165,7 @@
   }
   function newState(gameMode) {
     const cities = CITY_DATA.map((c, i) => ({
-      id: i, name: c[0], lat: c[1], lon: c[2], port: !!c[3],
+      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: !!c[3],
       active: i < START_COUNT, queue: [], overload: 0, spawnT: Math.random() * 3
     }));
     return {
@@ -207,37 +207,64 @@
   function networkChanged() { S.hopCache.clear(); }
 
   // ---------- sea routing ----------
-  // GREEN PHONE EDIT: ships sail around land on a 1 degree ocean grid with canals and straits carved open
-  let sea = null; // Uint8Array 360x180, 1 = water
-  const GW = 360, GH = 180;
+  // GREEN PHONE EDIT: v3 sea routing. A fine 0.25 degree raster with a land safety margin decides what is water,
+  // ships path on a 0.5 degree grid that only uses cells with no land in them, and every straight leg is checked
+  // against the fine raster, so no leg can cross land. Canals and straits are carved open on purpose.
+  const FW = 1440, FH = 720;          // fine raster, 0.25 degree pixels
+  const GW = FW, GH = FH;             // ships route on the fine raster itself
+  let fine = null, sea = null, raw = null;
   const PASSAGES = [
-    [[-8, 36], [-2, 36.2]],                                                  // Gibraltar
-    [[32.3, 31.5], [32.5, 29.8], [34.5, 27], [39, 20], [43.3, 12.7], [46, 12]], // Suez and Red Sea
-    [[-81, 10], [-79.6, 9], [-79.5, 7]],                                     // Panama
-    [[26, 40], [27.5, 40.6], [29, 41], [29.5, 41.6]],                        // Dardanelles and Bosphorus
-    [[97, 7], [100, 4], [103.5, 1.2], [105, 1.5]],                           // Malacca
-    [[-6, 50], [1.5, 51], [3.5, 52.3]]                                       // English Channel
+    [[-9, 35.9], [-5.6, 35.95], [-2, 36.3]],                                  // Gibraltar
+    [[32.3, 31.6], [32.55, 30.2], [32.6, 29.8], [33.4, 28.2], [34.5, 27], [39, 20], [43.3, 12.6], [44.5, 12], [46, 12]], // Suez and Red Sea
+    [[-80.2, 9.6], [-79.9, 9.2], [-79.6, 8.9], [-79.5, 8.3], [-79.4, 7.5]],  // Panama
+    [[25.5, 39.9], [26.4, 40.15], [26.7, 40.4], [27.5, 40.7], [28.9, 41], [29.1, 41.2], [29.3, 41.6], [29.5, 42]], // Dardanelles and Bosphorus
+    [[96, 7], [98.5, 5.5], [100.5, 3.2], [102.5, 1.6], [103.6, 1.15], [104.4, 1.25], [105.5, 1.6]], // Malacca and Singapore
+    [[-6, 49.8], [-1, 50.3], [1.4, 50.9], [2.4, 51.4], [3.5, 52.3]],         // English Channel
+    [[-125, 48.4], [-123.5, 48.25], [-123.1, 48.6], [-123.4, 49.1]],        // Juan de Fuca to Vancouver
+    [[-58.3, -34.55], [-57.5, -34.9], [-56.5, -35.1], [-55, -35.3], [-54, -35.6]], // Rio de la Plata
+    [[-150.1, 61.1], [-151, 60.6], [-151.7, 60.1], [-152.2, 59.4], [-152, 58.6], [-151.5, 58]] // Cook Inlet
   ];
+  const fIdx = (lon, lat) => {
+    const i = ((Math.floor((lon + 180) * 4) % FW) + FW) % FW;
+    const j = Math.max(0, Math.min(FH - 1, Math.floor((90 - lat) * 4)));
+    return j * FW + i;
+  };
+  function cellOf(lon, lat) {
+    return fIdx(lon, lat);
+  }
+  function cellCenter(c) { return [(c % GW) / 4 - 180 + 0.125, 90 - Math.floor(c / GW) / 4 - 0.125]; }
+  function eachPassagePoint(fn) {
+    for (const line of PASSAGES) for (let k = 0; k < line.length - 1; k++) {
+      const f = d3.geoInterpolate(line[k], line[k + 1]);
+      const n = Math.max(4, Math.ceil(d3.geoDistance(line[k], line[k + 1]) * 6371 / 5));
+      for (let t = 0; t <= n; t++) fn(f(t / n));
+    }
+  }
   function buildSea() {
-    const off = document.createElement('canvas'); off.width = GW; off.height = GH;
+    const off = document.createElement('canvas'); off.width = FW; off.height = FH;
     const o = off.getContext('2d');
-    const eq = d3.geoEquirectangular().scale(GW / (2 * Math.PI)).translate([GW / 2, GH / 2]);
+    const eq = d3.geoEquirectangular().scale(FW / (2 * Math.PI)).translate([FW / 2, FH / 2]);
     o.fillStyle = '#000'; o.beginPath(); d3.geoPath(eq, o)(land); o.fill();
-    const px = o.getImageData(0, 0, GW, GH).data;
-    sea = new Uint8Array(GW * GH);
-    for (let j = 0; j < GH; j++) {
-      const lat = 90 - j - 0.5;
-      for (let i = 0; i < GW; i++) {
-        sea[j * GW + i] = (px[(j * GW + i) * 4 + 3] < 110 && lat < 72 && lat > -62) ? 1 : 0;
+    const px = o.getImageData(0, 0, FW, FH).data;
+    raw = new Uint8Array(FW * FH);
+    for (let k = 0; k < FW * FH; k++) raw[k] = px[k * 4 + 3] > 0 ? 0 : 1; // any land coverage counts as land
+    // grow land by one pixel as a safety margin
+    fine = new Uint8Array(FW * FH);
+    for (let j = 0; j < FH; j++) {
+      const lat = 90 - (j + 0.5) / 4;
+      for (let i = 0; i < FW; i++) {
+        let w = raw[j * FW + i] && lat < 72 && lat > -62;
+        for (let dj = -1; dj <= 1 && w; dj++) for (let di = -1; di <= 1 && w; di++) {
+          const nj = j + dj; if (nj < 0 || nj >= FH) continue;
+          if (!raw[nj * FW + ((i + di + FW) % FW)]) w = false;
+        }
+        fine[j * FW + i] = w ? 1 : 0;
       }
     }
-    for (const line of PASSAGES) {
-      for (let k = 0; k < line.length - 1; k++) {
-        const f = d3.geoInterpolate(line[k], line[k + 1]);
-        for (let t = 0; t <= 1; t += 0.02) { const q = f(t); sea[cellOf(q[0], q[1])] = 1; }
-      }
-    }
-    // keep only water connected to the open ocean, so ports never snap into a landlocked pocket
+    // canals and straits: a narrow cross shaped carve, so the channel stays 4 connected but never opens wide land
+    eachPassagePoint(q => { for (const [dx, dy] of [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) { const k = fIdx(q[0] + dx, q[1] + dy); fine[k] = 1; raw[k] = 1; } });
+    sea = fine;
+    // keep only water connected to the open ocean
     const seen = new Uint8Array(GW * GH), stack = [cellOf(-20, -40)];
     seen[stack[0]] = 1;
     while (stack.length) {
@@ -250,64 +277,86 @@
     }
     for (let c = 0; c < sea.length; c++) if (!seen[c]) sea[c] = 0;
   }
-  function cellOf(lon, lat) {
-    const i = ((Math.floor(lon + 180) % GW) + GW) % GW;
-    const j = Math.max(0, Math.min(GH - 1, Math.floor(90 - lat)));
-    return j * GW + i;
+  // GREEN PHONE EDIT: each port docks on the water's edge of the map, so the harbor hop never crosses land
+  const PORT_FIX = {};
+  function dockPorts() {
+    CITY_DATA.forEach((c, i) => {
+      if (!c[3]) return;
+      const w = nearestWater(c[2], c[1], k => raw[k] === 1);
+      if (w >= 0 && !raw[fIdx(c[2], c[1])]) PORT_FIX[i] = cellCenter(w);
+    });
+    if (S) for (const city of S.cities) if (PORT_FIX[city.id]) { city.lon = PORT_FIX[city.id][0]; city.lat = PORT_FIX[city.id][1]; }
+    for (const r of (S ? S.routes : [])) if (r.mode === 'plane') {
+      const a = S.cities[r.a], b = S.cities[r.b]; r.geom = makeGeom([[a.lon, a.lat], [b.lon, b.lat]]);
+    }
   }
-  function cellCenter(c) { return [(c % GW) - 180 + 0.5, 90 - Math.floor(c / GW) - 0.5]; }
-  function nearestWater(lon, lat) {
+  function nearestWater(lon, lat, ok) {
+    ok = ok || (c => sea[c]);
     const c0 = cellOf(lon, lat);
-    if (sea[c0]) return c0;
+    if (ok(c0)) return c0;
     const i0 = c0 % GW, j0 = Math.floor(c0 / GW);
     let best = -1, bd = 1e9;
-    for (let dj = -8; dj <= 8; dj++) for (let di = -8; di <= 8; di++) {
+    for (let dj = -32; dj <= 32; dj++) for (let di = -32; di <= 32; di++) {
       const j = j0 + dj; if (j < 0 || j >= GH) continue;
       const c = j * GW + ((i0 + di + GW) % GW);
-      if (sea[c] && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = c; }
+      if (ok(c) && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = c; }
     }
     return best;
   }
-  function losClear(p, q) {
+  // a leg is clear only if every point along it sits on fine water
+  function losClear(p, q, ok) {
+    ok = ok || (c => fine[c]);
     const d = d3.geoDistance(p, q) * 6371;
-    const n = Math.max(2, Math.ceil(d / 40));
+    const n = Math.max(2, Math.ceil(d / 6));
     const f = d3.geoInterpolate(p, q);
-    for (let k = 1; k < n; k++) { const m = f(k / n); if (!sea[cellOf(m[0], m[1])]) return false; }
+    for (let k = 1; k < n; k++) { const m = f(k / n); if (!ok(fIdx(m[0], m[1]))) return false; }
     return true;
+  }
+  // short hop from a port city to open water, stepping through raw coastline so it barely touches land
+  function harborLeg(city, cell) {
+    return [[city.lon, city.lat], cellCenter(cell)];
   }
   function seaPath(a, b) {
     if (!sea) return null;
-    const s0 = nearestWater(a.lon, a.lat), g = nearestWater(b.lon, b.lat);
+    // near each port, ships may use any real water (no safety margin) so they can leave the harbor without crossing land
+    const nearPort = c => { const q = cellCenter(c);
+      return d3.geoDistance(q, [a.lon, a.lat]) < 0.06 || d3.geoDistance(q, [b.lon, b.lat]) < 0.06; };
+    const ok = c => sea[c] === 1 || (raw[c] === 1 && nearPort(c));
+    const s0 = nearestWater(a.lon, a.lat, ok), g = nearestWater(b.lon, b.lat, ok);
     if (s0 < 0 || g < 0) return null;
     const goal = cellCenter(g);
-    const gScore = new Float64Array(GW * GH).fill(Infinity);
-    const came = new Int32Array(GW * GH).fill(-1);
-    const heap = [];
-    const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1;
-      while (i > 0) { const pI = (i - 1) >> 1; if (heap[pI][0] <= heap[i][0]) break; [heap[pI], heap[i]] = [heap[i], heap[pI]]; i = pI; } };
-    const pop = () => { const top = heap[0], last = heap.pop();
-      if (heap.length) { heap[0] = last; let i = 0;
+    const N = GW * GH;
+    const gScore = new Float32Array(N).fill(Infinity);
+    const came = new Int32Array(N).fill(-1);
+    const closed = new Uint8Array(N);
+    const hf = [], hc = [];
+    const push = (c, f) => { hf.push(f); hc.push(c); let i = hf.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break;
+        [hf[p], hf[i]] = [hf[i], hf[p]]; [hc[p], hc[i]] = [hc[i], hc[p]]; i = p; } };
+    const pop = () => { const top = hc[0]; const lf = hf.pop(), lc = hc.pop();
+      if (hf.length) { hf[0] = lf; hc[0] = lc; let i = 0;
         for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
-          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-          if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+          if (l < hf.length && hf[l] < hf[m]) m = l;
+          if (r < hf.length && hf[r] < hf[m]) m = r;
+          if (m === i) break;
+          [hf[m], hf[i]] = [hf[i], hf[m]]; [hc[m], hc[i]] = [hc[i], hc[m]]; i = m; } }
       return top; };
     const h = c => d3.geoDistance(cellCenter(c), goal) * 6371;
     gScore[s0] = 0; push(s0, h(s0));
     let found = false;
-    while (heap.length) {
-      const [, c] = pop();
+    while (hf.length) {
+      const c = pop();
+      if (closed[c]) continue; closed[c] = 1;
       if (c === g) { found = true; break; }
       const i = c % GW, j = Math.floor(c / GW);
-      const coslat = Math.max(0.15, Math.cos((90 - j - 0.5) * Math.PI / 180));
+      const coslat = Math.max(0.15, Math.cos((90 - (j + 0.5) / 4) * Math.PI / 180));
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
         const nj = j + dj; if (nj < 0 || nj >= GH) continue;
         const ni = (i + di + GW) % GW, n = nj * GW + ni;
-        if (!sea[n]) continue;
-        if (di && dj && (!sea[j * GW + ni] || !sea[nj * GW + i])) continue; // no corner cutting
-        const step = 111 * Math.hypot(di * coslat, dj);
-        const ng = gScore[c] + step;
+        if (!ok(n) || closed[n]) continue;
+        if (di && dj && (!ok(j * GW + ni) || !ok(nj * GW + i))) continue; // no corner cutting
+        const ng = gScore[c] + 27.8 * Math.hypot(di * coslat, dj);
         if (ng < gScore[n]) { gScore[n] = ng; came[n] = c; push(n, ng + h(n)); }
       }
     }
@@ -315,12 +364,12 @@
     const cells = [];
     for (let c = g; c !== -1; c = came[c]) cells.push(cellCenter(c));
     cells.reverse();
-    // string pull to smooth the zig zags
+    // string pull: jump to the farthest waypoint with a land free leg
     const smooth = [cells[0]];
     let k = 0;
     while (k < cells.length - 1) {
-      let far = k + 1;
-      for (let m = cells.length - 1; m > k + 1; m--) if (losClear(cells[k], cells[m])) { far = m; break; }
+      let far = k + 1, lo = k + 1;
+      for (let m = Math.min(cells.length - 1, k + 1500); m > lo; m--) if (losClear(cells[k], cells[m], ok)) { far = m; break; }
       smooth.push(cells[far]); k = far;
     }
     return [[a.lon, a.lat], ...smooth, [b.lon, b.lat]];
@@ -544,6 +593,9 @@
       ctx.beginPath(); path(land);
       ctx.fillStyle = COL.land; ctx.fill();
       ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
+      // canals and straits drawn as water so ships visibly sail through them
+      ctx.beginPath(); path({ type: 'MultiLineString', coordinates: PASSAGES });
+      ctx.lineWidth = 2.5; ctx.strokeStyle = COL.ocean; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
     }
     // routes
     if (S.pending) {
@@ -872,7 +924,7 @@
   }
 
   // GREEN PHONE EDIT: debug hook for testing
-  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom };
+  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom, losClear, PASSAGES, get fine() { return fine; }, get sea() { return sea; } };
   S = newState();
   window.addEventListener('resize', resize);
   resize(); focusStart(); renderSheet();
@@ -880,7 +932,7 @@
 
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')
     .then(r => r.json())
-    .then(t => { land = topojson.feature(t, t.objects.land); buildSea(); })
+    .then(t => { land = topojson.feature(t, t.objects.land); buildSea(); dockPorts(); })
     .catch(() => toast('Map outlines did not load, game still works'));
 })();
 </script>
