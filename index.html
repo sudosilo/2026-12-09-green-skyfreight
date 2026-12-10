@@ -143,8 +143,8 @@
   const START_COUNT = 6;
 
   const VEH = {
-    plane: { name: 'Plane', speed: 900, cost: 150, cap: { pax: 8, mail: 6, freight: 2 }, color: () => COL.plane },
-    ship:  { name: 'Ship',  speed: 230, cost: 220, cap: { pax: 0, mail: 4, freight: 30 }, color: () => COL.ship }
+    plane: { name: 'Plane', speed: 320, cost: 150, cap: { pax: 8, mail: 6, freight: 2 }, color: () => COL.plane },
+    ship:  { name: 'Ship',  speed: 130, cost: 220, cap: { pax: 0, mail: 4, freight: 30 }, color: () => COL.ship }
   };
   const PAY = { pax: 12, mail: 9, freight: 6 };
   const CITY_CAP = 30;
@@ -172,7 +172,7 @@
       gameMode: gameMode || 'career',
       cities, routes: [], vehicles: [], money: gameMode === 'expansion' ? 600 : 750, delivered: 0, time: 0, week: 1,
       speed: 1, paused: false, mode: 'plane', selected: null, selectedRoute: null,
-      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0
+      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0, pending: null
     };
   }
 
@@ -206,41 +206,174 @@
   }
   function networkChanged() { S.hopCache.clear(); }
 
-  // ---------- sea lane check ----------
-  function seaLaneOk(a, b) {
-    if (!land) return true;
-    const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
-    // a point blocks the lane only if it is deep inland, so coast hugging lanes still work
-    const deep = p => {
-      if (!d3.geoContains(land, p)) return false;
-      const k = 2.5, cx = k / Math.max(0.2, Math.cos(p[1] * Math.PI / 180));
-      return [[cx, 0], [-cx, 0], [0, k], [0, -k]].every(([dx, dy]) => d3.geoContains(land, [p[0] + dx, p[1] + dy]));
-    };
-    const n = 80; let hits = 0;
-    for (let i = 4; i <= n - 4; i++) if (deep(interp(i / n))) hits++;
-    return hits <= 8;
+  // ---------- sea routing ----------
+  // GREEN PHONE EDIT: ships sail around land on a 1 degree ocean grid with canals and straits carved open
+  let sea = null; // Uint8Array 360x180, 1 = water
+  const GW = 360, GH = 180;
+  const PASSAGES = [
+    [[-8, 36], [-2, 36.2]],                                                  // Gibraltar
+    [[32.3, 31.5], [32.5, 29.8], [34.5, 27], [39, 20], [43.3, 12.7], [46, 12]], // Suez and Red Sea
+    [[-81, 10], [-79.6, 9], [-79.5, 7]],                                     // Panama
+    [[26, 40], [27.5, 40.6], [29, 41], [29.5, 41.6]],                        // Dardanelles and Bosphorus
+    [[97, 7], [100, 4], [103.5, 1.2], [105, 1.5]],                           // Malacca
+    [[-6, 50], [1.5, 51], [3.5, 52.3]]                                       // English Channel
+  ];
+  function buildSea() {
+    const off = document.createElement('canvas'); off.width = GW; off.height = GH;
+    const o = off.getContext('2d');
+    const eq = d3.geoEquirectangular().scale(GW / (2 * Math.PI)).translate([GW / 2, GH / 2]);
+    o.fillStyle = '#000'; o.beginPath(); d3.geoPath(eq, o)(land); o.fill();
+    const px = o.getImageData(0, 0, GW, GH).data;
+    sea = new Uint8Array(GW * GH);
+    for (let j = 0; j < GH; j++) {
+      const lat = 90 - j - 0.5;
+      for (let i = 0; i < GW; i++) {
+        sea[j * GW + i] = (px[(j * GW + i) * 4 + 3] < 110 && lat < 72 && lat > -62) ? 1 : 0;
+      }
+    }
+    for (const line of PASSAGES) {
+      for (let k = 0; k < line.length - 1; k++) {
+        const f = d3.geoInterpolate(line[k], line[k + 1]);
+        for (let t = 0; t <= 1; t += 0.02) { const q = f(t); sea[cellOf(q[0], q[1])] = 1; }
+      }
+    }
+    // keep only water connected to the open ocean, so ports never snap into a landlocked pocket
+    const seen = new Uint8Array(GW * GH), stack = [cellOf(-20, -40)];
+    seen[stack[0]] = 1;
+    while (stack.length) {
+      const c = stack.pop(), i = c % GW, j = Math.floor(c / GW);
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nj = j + dj; if (nj < 0 || nj >= GH) continue;
+        const n = nj * GW + ((i + di + GW) % GW);
+        if (sea[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+      }
+    }
+    for (let c = 0; c < sea.length; c++) if (!seen[c]) sea[c] = 0;
+  }
+  function cellOf(lon, lat) {
+    const i = ((Math.floor(lon + 180) % GW) + GW) % GW;
+    const j = Math.max(0, Math.min(GH - 1, Math.floor(90 - lat)));
+    return j * GW + i;
+  }
+  function cellCenter(c) { return [(c % GW) - 180 + 0.5, 90 - Math.floor(c / GW) - 0.5]; }
+  function nearestWater(lon, lat) {
+    const c0 = cellOf(lon, lat);
+    if (sea[c0]) return c0;
+    const i0 = c0 % GW, j0 = Math.floor(c0 / GW);
+    let best = -1, bd = 1e9;
+    for (let dj = -8; dj <= 8; dj++) for (let di = -8; di <= 8; di++) {
+      const j = j0 + dj; if (j < 0 || j >= GH) continue;
+      const c = j * GW + ((i0 + di + GW) % GW);
+      if (sea[c] && di * di + dj * dj < bd) { bd = di * di + dj * dj; best = c; }
+    }
+    return best;
+  }
+  function losClear(p, q) {
+    const d = d3.geoDistance(p, q) * 6371;
+    const n = Math.max(2, Math.ceil(d / 40));
+    const f = d3.geoInterpolate(p, q);
+    for (let k = 1; k < n; k++) { const m = f(k / n); if (!sea[cellOf(m[0], m[1])]) return false; }
+    return true;
+  }
+  function seaPath(a, b) {
+    if (!sea) return null;
+    const s0 = nearestWater(a.lon, a.lat), g = nearestWater(b.lon, b.lat);
+    if (s0 < 0 || g < 0) return null;
+    const goal = cellCenter(g);
+    const gScore = new Float64Array(GW * GH).fill(Infinity);
+    const came = new Int32Array(GW * GH).fill(-1);
+    const heap = [];
+    const push = (c, f) => { heap.push([f, c]); let i = heap.length - 1;
+      while (i > 0) { const pI = (i - 1) >> 1; if (heap[pI][0] <= heap[i][0]) break; [heap[pI], heap[i]] = [heap[i], heap[pI]]; i = pI; } };
+    const pop = () => { const top = heap[0], last = heap.pop();
+      if (heap.length) { heap[0] = last; let i = 0;
+        for (;;) { const l = 2 * i + 1, r = l + 1; let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+      return top; };
+    const h = c => d3.geoDistance(cellCenter(c), goal) * 6371;
+    gScore[s0] = 0; push(s0, h(s0));
+    let found = false;
+    while (heap.length) {
+      const [, c] = pop();
+      if (c === g) { found = true; break; }
+      const i = c % GW, j = Math.floor(c / GW);
+      const coslat = Math.max(0.15, Math.cos((90 - j - 0.5) * Math.PI / 180));
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const nj = j + dj; if (nj < 0 || nj >= GH) continue;
+        const ni = (i + di + GW) % GW, n = nj * GW + ni;
+        if (!sea[n]) continue;
+        if (di && dj && (!sea[j * GW + ni] || !sea[nj * GW + i])) continue; // no corner cutting
+        const step = 111 * Math.hypot(di * coslat, dj);
+        const ng = gScore[c] + step;
+        if (ng < gScore[n]) { gScore[n] = ng; came[n] = c; push(n, ng + h(n)); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let c = g; c !== -1; c = came[c]) cells.push(cellCenter(c));
+    cells.reverse();
+    // string pull to smooth the zig zags
+    const smooth = [cells[0]];
+    let k = 0;
+    while (k < cells.length - 1) {
+      let far = k + 1;
+      for (let m = cells.length - 1; m > k + 1; m--) if (losClear(cells[k], cells[m])) { far = m; break; }
+      smooth.push(cells[far]); k = far;
+    }
+    return [[a.lon, a.lat], ...smooth, [b.lon, b.lat]];
+  }
+
+  // route geometry helpers (planes fly a great circle, ships follow their sea path)
+  function makeGeom(pts) {
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + d3.geoDistance(pts[k - 1], pts[k]) * 6371);
+    return { pts, cum, dist: cum[cum.length - 1] };
+  }
+  function routePoint(r, fromId, t) {
+    const g = r.geom, total = g.dist;
+    let d = (fromId === r.a ? t : 1 - t) * total;
+    let k = 1;
+    while (k < g.cum.length - 1 && g.cum[k] < d) k++;
+    const segLen = g.cum[k] - g.cum[k - 1] || 1;
+    return d3.geoInterpolate(g.pts[k - 1], g.pts[k])(Math.max(0, Math.min(1, (d - g.cum[k - 1]) / segLen)));
   }
 
   // ---------- actions ----------
-  function routeCost(a, b, mode) {
-    const d = km(a, b);
+  function routeCost(a, b, mode, distKm) {
+    const d = distKm || km(a, b);
     return Math.round(mode === 'plane' ? 60 + d / 80 : 40 + d / 140);
   }
   function findRoute(a, b, mode) {
     return S.routes.find(r => r.mode === mode && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
   }
-  function buildRoute(ca, cb) {
+  // GREEN PHONE EDIT: routes are proposed first and only open after you confirm
+  function proposeRoute(ca, cb) {
     const mode = S.mode;
     const existing = findRoute(ca.id, cb.id, mode);
     if (existing) { selectRoute(existing); return; }
+    let pts = [[ca.lon, ca.lat], [cb.lon, cb.lat]];
     if (mode === 'ship') {
       if (!ca.port || !cb.port) { toast('Ships need a port at both ends'); return; }
-      if (!seaLaneOk(ca, cb)) { toast('No open sea lane between those ports'); return; }
+      if (!sea) { toast('Ocean map still loading, try again in a moment'); return; }
+      pts = seaPath(ca, cb);
+      if (!pts) { toast('No sea route between those ports'); return; }
     }
-    const cost = routeCost(ca, cb, mode);
-    if (S.money < cost) { toast('Need $' + cost + ' for that route'); return; }
-    S.money -= cost;
-    const r = { id: Date.now() + Math.random(), a: ca.id, b: cb.id, mode, dist: km(ca, cb) };
+    const geom = makeGeom(pts);
+    S.pending = { a: ca.id, b: cb.id, mode, geom, cost: routeCost(ca, cb, mode, geom.dist) };
+    S.selected = null; S.selectedRoute = null;
+    renderSheet();
+  }
+  function confirmRoute() {
+    const pr = S.pending; if (!pr) return;
+    const ca = S.cities[pr.a], cb = S.cities[pr.b];
+    if (S.money < pr.cost) { toast('Need $' + pr.cost + ' for that route'); return; }
+    S.money -= pr.cost;
+    S.pending = null;
+    const r = { id: Date.now() + Math.random(), a: pr.a, b: pr.b, mode: pr.mode, geom: pr.geom, dist: pr.geom.dist };
+    const mode = r.mode;
     S.routes.push(r);
     addVehicle(r, true);
     toast(VEH[mode].name + ' route opened: ' + ca.name + ' to ' + cb.name);
@@ -260,7 +393,7 @@
   }
   function removeRoute(r) {
     const vs = S.vehicles.filter(v => v.route === r);
-    let refund = Math.round(routeCost(S.cities[r.a], S.cities[r.b], r.mode) * 0.4 + vs.length * VEH[r.mode].cost * 0.4);
+    let refund = Math.round(routeCost(S.cities[r.a], S.cities[r.b], r.mode, r.dist) * 0.4 + vs.length * VEH[r.mode].cost * 0.4);
     for (const v of vs) {
       // cargo in transit goes back to the nearest end
       const home = v.state === 'move' && v.t > 0.5 ? v.to : v.at;
@@ -413,9 +546,13 @@
       ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
     }
     // routes
+    if (S.pending) {
+      ctx.beginPath(); path({ type: 'LineString', coordinates: S.pending.geom.pts });
+      ctx.lineWidth = 3; ctx.strokeStyle = COL.muted; ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.9;
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     for (const r of S.routes) {
-      const a = S.cities[r.a], b = S.cities[r.b];
-      ctx.beginPath(); path({ type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] });
+      ctx.beginPath(); path({ type: 'LineString', coordinates: r.geom.pts });
       const sel = S.selectedRoute === r;
       ctx.lineWidth = sel ? 4 : 2.2;
       ctx.strokeStyle = r.mode === 'plane' ? COL.plane : COL.ship;
@@ -426,13 +563,11 @@
     }
     // vehicles
     for (const v of S.vehicles) {
-      const a = S.cities[v.at], b = S.cities[v.to];
       const t = v.state === 'move' ? v.t : 0;
-      const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
-      const p = interp(t);
+      const p = routePoint(v.route, v.at, t);
       if (!visible(p[0], p[1])) continue;
       const xy = projection(p);
-      const ahead = projection(interp(Math.min(1, t + 0.02)));
+      const ahead = projection(routePoint(v.route, v.at, Math.min(1, t + 0.01)));
       const ang = ahead ? Math.atan2(ahead[1] - xy[1], ahead[0] - xy[0]) : 0;
       drawVehicle(xy[0], xy[1], ang, v);
     }
@@ -548,7 +683,23 @@
   function renderSheet() {
     const title = $('sheetTitle'), text = $('sheetText'), row = $('sheetButtons');
     row.innerHTML = '';
-    if (S.selectedRoute) {
+    if (S.pending) {
+      const pr = S.pending, a = S.cities[pr.a], b = S.cities[pr.b], spec = VEH[pr.mode];
+      const wait = (from, to) => {
+        const n = { pax: 0, mail: 0, freight: 0 };
+        for (const it of from.queue) if (it.dest === to.id) n[it.type]++;
+        return n;
+      };
+      const ab = wait(a, b), ba = wait(b, a);
+      const fmt = n => (spec.cap.pax ? n.pax + ' passengers, ' : '') + n.mail + ' mail, ' + n.freight + ' freight';
+      const secs = Math.round(pr.geom.dist / spec.speed);
+      title.textContent = 'Open ' + spec.name.toLowerCase() + ' route?';
+      text.textContent = a.name + ' to ' + b.name + ', ' + Math.round(pr.geom.dist).toLocaleString() + ' km, about ' +
+        secs + 's each way. Waiting for this trip now: ' + fmt(ab) + ' at ' + a.name + ', and ' + fmt(ba) + ' at ' + b.name +
+        '. Includes one ' + spec.name.toLowerCase() + '.';
+      row.append(btn('Open route $' + pr.cost, confirmRoute, S.money < pr.cost));
+      row.append(btn('Cancel', () => { S.pending = null; renderSheet(); }));
+    } else if (S.selectedRoute) {
       const r = S.selectedRoute, a = S.cities[r.a], b = S.cities[r.b];
       const n = S.vehicles.filter(v => v.route === r).length;
       const spec = VEH[r.mode];
@@ -591,7 +742,7 @@
     }
     applyZoom();
   }
-  function selectRoute(r) { S.selectedRoute = r; S.selected = null; renderSheet(); }
+  function selectRoute(r) { S.selectedRoute = r; S.selected = null; S.pending = null; renderSheet(); }
 
   function cityAt(x, y) {
     let best = null, bd = 22;
@@ -606,10 +757,8 @@
   function routeAt(x, y) {
     let best = null, bd = 14;
     for (const r of S.routes) {
-      const a = S.cities[r.a], b = S.cities[r.b];
-      const interp = d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]);
-      for (let i = 0; i <= 40; i++) {
-        const p = interp(i / 40);
+      for (let i = 0; i <= 60; i++) {
+        const p = routePoint(r, r.a, i / 60);
         if (!visible(p[0], p[1])) continue;
         const [px, py] = projection(p);
         const d = Math.hypot(px - x, py - y);
@@ -621,12 +770,13 @@
 
   function tap(x, y) {
     if (S.over) return;
+    if (S.pending) { S.pending = null; }
     const c = cityAt(x, y);
     if (c) {
       if (!c.active) { S.selected = S.selected === c.id ? null : c.id; S.selectedRoute = null; }
       else if (S.selected === null || !S.cities[S.selected].active) { S.selected = c.id; S.selectedRoute = null; }
       else if (S.selected === c.id) { S.selected = null; }
-      else { const a = S.cities[S.selected]; S.selected = null; buildRoute(a, c); }
+      else { const a = S.cities[S.selected]; S.selected = null; proposeRoute(a, c); return; }
       renderSheet(); return;
     }
     const r = routeAt(x, y);
@@ -722,7 +872,7 @@
   }
 
   // GREEN PHONE EDIT: debug hook for testing
-  window.SKYFREIGHT = { get state() { return S; }, projection, tap };
+  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom };
   S = newState();
   window.addEventListener('resize', resize);
   resize(); focusStart(); renderSheet();
@@ -730,7 +880,7 @@
 
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')
     .then(r => r.json())
-    .then(t => { land = topojson.feature(t, t.objects.land); })
+    .then(t => { land = topojson.feature(t, t.objects.land); buildSea(); })
     .catch(() => toast('Map outlines did not load, game still works'));
 })();
 </script>
