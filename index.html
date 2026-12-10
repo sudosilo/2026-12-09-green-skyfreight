@@ -147,7 +147,10 @@
     ship:  { name: 'Ship',  speed: 130, cost: 220, cap: { pax: 0, mail: 4, freight: 30 }, color: () => COL.ship }
   };
   const PAY = { pax: 12, mail: 9, freight: 6 };
-  const CITY_CAP = 30;
+  const CITY_CAP = 30;            // GREEN PHONE EDIT: base capacity, raised by airport upgrades
+  const CAP_STEP = 15, MAX_LEVEL = 5;
+  const capOf = c => CITY_CAP + (c.level - 1) * CAP_STEP;
+  const upgradeCost = c => 120 + c.level * 110;
   const OVERLOAD_LIMIT = 30;
   const WEEK_LEN = 60;
 
@@ -166,7 +169,7 @@
   function newState(gameMode) {
     const cities = CITY_DATA.map((c, i) => ({
       id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: !!c[3],
-      active: i < START_COUNT, queue: [], overload: 0, spawnT: Math.random() * 3
+      active: i < START_COUNT, queue: [], overload: 0, level: 1, spawnT: Math.random() * 3
     }));
     return {
       gameMode: gameMode || 'career',
@@ -521,7 +524,7 @@
     S.time += dt;
     for (const c of S.cities) if (c.active) {
       spawn(c, dt);
-      if (c.queue.length > CITY_CAP) {
+      if (c.queue.length > capOf(c)) {
         c.overload += dt;
         if (c.overload >= OVERLOAD_LIMIT) return gameOver(c);
       } else c.overload = Math.max(0, c.overload - dt * 0.5);
@@ -674,7 +677,7 @@
 
   function drawCity(c, x, y) {
     const sel = S.selected === c.id;
-    const load = c.queue.length / CITY_CAP;
+    const load = c.queue.length / capOf(c);
     // overload ring
     if (c.overload > 0) {
       ctx.beginPath();
@@ -691,7 +694,7 @@
       ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.font = '600 11px system-ui'; ctx.fillStyle = COL.ink;
-    ctx.fillText(c.name, x + 10, y + 4);
+    ctx.fillText(c.name + (c.level > 1 ? ' ' + '\u2605'.repeat(c.level - 1) : ''), x + 10, y + 4);
     // queue pips
     const counts = { pax: 0, mail: 0, freight: 0 };
     for (const it of c.queue) counts[it.type]++;
@@ -779,8 +782,11 @@
       const counts = { pax: 0, mail: 0, freight: 0 };
       for (const it of c.queue) counts[it.type]++;
       title.textContent = c.name + (c.port ? ' (port)' : '');
-      text.textContent = 'Waiting: ' + counts.pax + ' passengers, ' + counts.mail + ' mail, ' + counts.freight +
-        ' freight. Now tap another city to open a ' + (S.mode === 'plane' ? 'plane' : 'ship') + ' route, or tap here again to cancel.';
+      text.textContent = cityText(c);
+      if (c.level < MAX_LEVEL) {
+        const b = btn('Upgrade airport $' + upgradeCost(c) + ' (' + capOf(c) + ' to ' + (capOf(c) + CAP_STEP) + ')', () => upgradeCity(c), S.money < upgradeCost(c));
+        b.id = 'upgradeBtn'; row.append(b);
+      } else row.append(btn('Airport fully upgraded', () => {}, true));
       const mine = S.routes.filter(r => r.a === c.id || r.b === c.id);
       for (const r of mine.slice(0, 4)) {
         const o = S.cities[r.a === c.id ? r.b : r.a];
@@ -917,10 +923,22 @@
     // refresh waiting counts without rebuilding buttons too often
     if (S.selected === null || !S.cities[S.selected].active) return;
     const c = S.cities[S.selected];
+    $('sheetText').textContent = cityText(c);
+    const b = $('upgradeBtn'); if (b) b.disabled = S.money < upgradeCost(c);
+  }
+  function cityText(c) {
     const counts = { pax: 0, mail: 0, freight: 0 };
     for (const it of c.queue) counts[it.type]++;
-    $('sheetText').textContent = 'Waiting: ' + counts.pax + ' passengers, ' + counts.mail + ' mail, ' + counts.freight +
-      ' freight. Now tap another city to open a ' + S.mode + ' route, or tap here again to cancel.';
+    return 'Airport level ' + c.level + ', holding ' + c.queue.length + ' of ' + capOf(c) + '. Waiting: ' + counts.pax +
+      ' passengers, ' + counts.mail + ' mail, ' + counts.freight + ' freight. Tap another city to plan a ' + S.mode + ' route.';
+  }
+  function upgradeCity(c) {
+    const cost = upgradeCost(c);
+    if (c.level >= MAX_LEVEL) return;
+    if (S.money < cost) { toast('Need $' + cost); return; }
+    S.money -= cost; c.level++;
+    toast(c.name + ' airport upgraded to level ' + c.level + ', holds ' + capOf(c));
+    renderSheet();
   }
 
   // GREEN PHONE EDIT: debug hook for testing
