@@ -128,21 +128,104 @@
     pax: C('--pax'), mail: C('--mail'), freight: C('--freight'), danger: C('--danger')
   };
 
+  // GREEN PHONE EDIT: about 230 airports. [name, lat, lon, port (0 none, 1 ocean, 2 Great Lakes), code]
   const CITY_DATA = [
-    ['New York', 40.71, -74.01, 1], ['Chicago', 41.88, -87.63, 0], ['London', 51.51, -0.13, 0],
-    ['Rotterdam', 51.92, 4.48, 1], ['Madrid', 40.42, -3.70, 0], ['Miami', 25.76, -80.19, 1],
-    ['Toronto', 43.65, -79.38, 0], ['Paris', 48.86, 2.35, 0], ['Reykjavik', 64.15, -21.94, 1],
-    ['Berlin', 52.52, 13.40, 0], ['Rome', 41.90, 12.50, 0], ['Los Angeles', 34.05, -118.24, 1],
-    ['Mexico City', 19.43, -99.13, 0], ['Bogota', 4.71, -74.07, 0], ['Istanbul', 41.01, 28.98, 1],
-    ['Lagos', 6.52, 3.38, 1], ['Rio de Janeiro', -22.91, -43.17, 1], ['Sao Paulo', -23.55, -46.63, 0],
-    ['Cairo', 30.04, 31.24, 0], ['Moscow', 55.76, 37.62, 0], ['Vancouver', 49.28, -123.12, 1],
-    ['Lima', -12.05, -77.04, 1], ['Buenos Aires', -34.60, -58.38, 1], ['Dubai', 25.20, 55.27, 1],
-    ['Cape Town', -33.92, 18.42, 1], ['Nairobi', -1.29, 36.82, 0], ['Mumbai', 19.08, 72.88, 1],
-    ['Delhi', 28.61, 77.21, 0], ['Anchorage', 61.22, -149.90, 1], ['Honolulu', 21.31, -157.86, 1],
-    ['Singapore', 1.35, 103.82, 1], ['Bangkok', 13.76, 100.50, 0], ['Hong Kong', 22.32, 114.17, 1],
-    ['Shanghai', 31.23, 121.47, 1], ['Beijing', 39.90, 116.40, 0], ['Seoul', 37.57, 126.98, 0],
-    ['Tokyo', 35.68, 139.69, 1], ['Jakarta', -6.21, 106.85, 1], ['Perth', -31.95, 115.86, 1],
-    ['Sydney', -33.87, 151.21, 1], ['Auckland', -36.85, 174.76, 1]
+    ['New York', 40.71, -74.01, 1, 'JFK'], ['Chicago', 41.88, -87.63, 2, 'ORD'], ['London', 51.51, -0.13, 0, 'LHR'],
+    ['Rotterdam', 51.92, 4.48, 1, 'RTM'], ['Madrid', 40.42, -3.70, 0, 'MAD'], ['Miami', 25.76, -80.19, 1, 'MIA'],
+    // United States
+    ['Atlanta', 33.75, -84.39, 0, 'ATL'], ['Los Angeles', 34.05, -118.24, 1, 'LAX'], ['Dallas', 32.78, -96.80, 0, 'DFW'],
+    ['Denver', 39.74, -104.99, 0, 'DEN'], ['San Francisco', 37.77, -122.42, 1, 'SFO'], ['Seattle', 47.61, -122.33, 1, 'SEA'],
+    ['Las Vegas', 36.17, -115.14, 0, 'LAS'], ['Orlando', 28.54, -81.38, 0, 'MCO'], ['Charlotte', 35.23, -80.84, 0, 'CLT'],
+    ['Phoenix', 33.45, -112.07, 0, 'PHX'], ['Houston', 29.76, -95.37, 1, 'IAH'], ['Boston', 42.36, -71.06, 1, 'BOS'],
+    ['Minneapolis', 44.98, -93.27, 0, 'MSP'], ['Fort Lauderdale', 26.12, -80.14, 1, 'FLL'], ['Detroit', 42.33, -83.05, 2, 'DTW'],
+    ['Philadelphia', 39.95, -75.17, 1, 'PHL'], ['Baltimore', 39.29, -76.61, 1, 'BWI'], ['Salt Lake City', 40.76, -111.89, 0, 'SLC'],
+    ['San Diego', 32.72, -117.16, 1, 'SAN'], ['Washington', 38.91, -77.04, 0, 'IAD'], ['Tampa', 27.95, -82.46, 1, 'TPA'],
+    ['Nashville', 36.16, -86.78, 0, 'BNA'], ['Austin', 30.27, -97.74, 0, 'AUS'], ['Honolulu', 21.31, -157.86, 1, 'HNL'],
+    ['Portland', 45.52, -122.68, 1, 'PDX'], ['St. Louis', 38.63, -90.20, 0, 'STL'], ['Raleigh', 35.78, -78.64, 0, 'RDU'],
+    ['Sacramento', 38.58, -121.49, 0, 'SMF'], ['New Orleans', 29.95, -90.07, 1, 'MSY'], ['San Jose', 37.34, -121.89, 0, 'SJC'],
+    ['San Antonio', 29.42, -98.49, 0, 'SAT'], ['Kansas City', 39.10, -94.58, 0, 'MCI'], ['Cleveland', 41.50, -81.69, 2, 'CLE'],
+    ['Indianapolis', 39.77, -86.16, 0, 'IND'], ['Pittsburgh', 40.44, -80.00, 0, 'PIT'], ['Columbus', 39.96, -83.00, 0, 'CMH'],
+    ['Cincinnati', 39.10, -84.51, 0, 'CVG'], ['Jacksonville', 30.33, -81.66, 1, 'JAX'], ['Kahului', 20.89, -156.47, 1, 'OGG'],
+    ['Anchorage', 61.22, -149.90, 1, 'ANC'], ['Hartford', 41.76, -72.69, 0, 'BDL'], ['Milwaukee', 43.04, -87.91, 2, 'MKE'],
+    ['Omaha', 41.26, -95.93, 0, 'OMA'], ['Albuquerque', 35.08, -106.65, 0, 'ABQ'], ['Fort Myers', 26.64, -81.87, 0, 'RSW'],
+    ['Buffalo', 42.89, -78.88, 2, 'BUF'], ['Charleston', 32.78, -79.93, 1, 'CHS'], ['Louisville', 38.25, -85.76, 0, 'SDF'],
+    ['Memphis', 35.15, -90.05, 0, 'MEM'], ['Oklahoma City', 35.47, -97.52, 0, 'OKC'], ['Richmond', 37.54, -77.44, 0, 'RIC'],
+    ['Norfolk', 36.85, -76.29, 1, 'ORF'], ['Boise', 43.62, -116.21, 0, 'BOI'], ['Tucson', 32.22, -110.97, 0, 'TUS'],
+    ['El Paso', 31.76, -106.49, 0, 'ELP'], ['Savannah', 32.08, -81.09, 1, 'SAV'], ['Spokane', 47.66, -117.43, 0, 'GEG'],
+    ['Des Moines', 41.59, -93.62, 0, 'DSM'], ['Birmingham', 33.52, -86.80, 0, 'BHM'], ['Little Rock', 34.75, -92.29, 0, 'LIT'],
+    ['Reno', 39.53, -119.81, 0, 'RNO'], ['Albany', 42.65, -73.76, 0, 'ALB'], ['Grand Rapids', 42.96, -85.67, 0, 'GRR'],
+    ['Tulsa', 36.15, -95.99, 0, 'TUL'], ['San Juan', 18.47, -66.11, 1, 'SJU'], ['Providence', 41.82, -71.41, 1, 'PVD'],
+    ['Portland ME', 43.66, -70.26, 1, 'PWM'], ['Duluth', 46.79, -92.10, 2, 'DLH'], ['Fairbanks', 64.84, -147.72, 0, 'FAI'],
+    ['Madison', 43.07, -89.40, 0, 'MSN'], ['Burlington', 44.48, -73.21, 0, 'BTV'], ['Bozeman', 45.68, -111.04, 0, 'BZN'],
+    ['Jackson Hole', 43.48, -110.76, 0, 'JAC'], ['Wichita', 37.69, -97.34, 0, 'ICT'], ['Mobile', 30.69, -88.04, 1, 'MOB'],
+    ['Corpus Christi', 27.80, -97.40, 1, 'CRP'], ['Billings', 45.78, -108.50, 0, 'BIL'], ['Sioux Falls', 43.55, -96.73, 0, 'FSD'],
+    ['Fargo', 46.88, -96.79, 0, 'FAR'], ['Juneau', 58.30, -134.42, 1, 'JNU'], ['Palm Springs', 33.83, -116.55, 0, 'PSP'],
+    // Canada
+    ['Toronto', 43.65, -79.38, 2, 'YYZ'], ['Vancouver', 49.28, -123.12, 1, 'YVR'], ['Montreal', 45.50, -73.57, 1, 'YUL'],
+    ['Calgary', 51.05, -114.07, 0, 'YYC'], ['Ottawa', 45.42, -75.70, 0, 'YOW'], ['Edmonton', 53.55, -113.49, 0, 'YEG'],
+    ['Winnipeg', 49.90, -97.14, 0, 'YWG'], ['Halifax', 44.65, -63.57, 1, 'YHZ'], ['Quebec City', 46.81, -71.21, 1, 'YQB'],
+    ['St. John\'s', 47.56, -52.71, 1, 'YYT'],
+    // Mexico, Central America, Caribbean
+    ['Mexico City', 19.43, -99.13, 0, 'MEX'], ['Cancun', 21.16, -86.85, 1, 'CUN'], ['Guadalajara', 20.67, -103.35, 0, 'GDL'],
+    ['Monterrey', 25.69, -100.32, 0, 'MTY'], ['Panama City', 8.98, -79.52, 1, 'PTY'], ['San Jose CR', 9.93, -84.08, 0, 'SJO'],
+    ['Havana', 23.11, -82.37, 1, 'HAV'], ['Kingston', 17.97, -76.79, 1, 'KIN'], ['Santo Domingo', 18.49, -69.93, 1, 'SDQ'],
+    ['Nassau', 25.05, -77.35, 1, 'NAS'], ['Guatemala City', 14.63, -90.51, 0, 'GUA'], ['Veracruz', 19.17, -96.13, 1, 'VER'],
+    ['Port of Spain', 10.66, -61.51, 1, 'POS'],
+    // South America
+    ['Bogota', 4.71, -74.07, 0, 'BOG'], ['Lima', -12.05, -77.04, 1, 'LIM'], ['Sao Paulo', -23.55, -46.63, 0, 'GRU'],
+    ['Rio de Janeiro', -22.91, -43.17, 1, 'GIG'], ['Buenos Aires', -34.60, -58.38, 1, 'EZE'], ['Santiago', -33.45, -70.67, 0, 'SCL'],
+    ['Caracas', 10.49, -66.88, 0, 'CCS'], ['Quito', -0.18, -78.47, 0, 'UIO'], ['Montevideo', -34.90, -56.16, 1, 'MVD'],
+    ['Salvador', -12.97, -38.50, 1, 'SSA'], ['Brasilia', -15.79, -47.88, 0, 'BSB'], ['Medellin', 6.24, -75.58, 0, 'MDE'],
+    ['Cartagena', 10.39, -75.48, 1, 'CTG'], ['Guayaquil', -2.17, -79.92, 1, 'GYE'], ['Recife', -8.05, -34.88, 1, 'REC'],
+    ['Fortaleza', -3.73, -38.53, 1, 'FOR'], ['Manaus', -3.12, -60.02, 0, 'MAO'], ['La Paz', -16.50, -68.15, 0, 'LPB'],
+    // Europe
+    ['Paris', 48.86, 2.35, 0, 'CDG'], ['Rome', 41.90, 12.50, 0, 'FCO'], ['Berlin', 52.52, 13.40, 0, 'BER'],
+    ['Moscow', 55.76, 37.62, 0, 'SVO'], ['Istanbul', 41.01, 28.98, 1, 'IST'], ['Reykjavik', 64.15, -21.94, 1, 'KEF'],
+    ['Amsterdam', 52.37, 4.90, 0, 'AMS'], ['Frankfurt', 50.11, 8.68, 0, 'FRA'], ['Munich', 48.14, 11.58, 0, 'MUC'],
+    ['Zurich', 47.38, 8.54, 0, 'ZRH'], ['Vienna', 48.21, 16.37, 0, 'VIE'], ['Barcelona', 41.39, 2.17, 1, 'BCN'],
+    ['Lisbon', 38.72, -9.14, 1, 'LIS'], ['Dublin', 53.35, -6.26, 1, 'DUB'], ['Copenhagen', 55.68, 12.57, 1, 'CPH'],
+    ['Stockholm', 59.33, 18.07, 1, 'ARN'], ['Oslo', 59.91, 10.75, 1, 'OSL'], ['Helsinki', 60.17, 24.94, 1, 'HEL'],
+    ['Warsaw', 52.23, 21.01, 0, 'WAW'], ['Prague', 50.08, 14.44, 0, 'PRG'], ['Athens', 37.94, 23.65, 1, 'ATH'],
+    ['Brussels', 50.85, 4.35, 0, 'BRU'], ['Milan', 45.46, 9.19, 0, 'MXP'], ['Hamburg', 53.55, 9.99, 1, 'HAM'],
+    ['Marseille', 43.30, 5.37, 1, 'MRS'], ['Genoa', 44.41, 8.93, 1, 'GOA'], ['Naples', 40.85, 14.27, 1, 'NAP'],
+    ['Edinburgh', 55.95, -3.19, 0, 'EDI'], ['Manchester', 53.48, -2.24, 0, 'MAN'], ['St. Petersburg', 59.93, 30.34, 1, 'LED'],
+    ['Kyiv', 50.45, 30.52, 0, 'KBP'], ['Bucharest', 44.43, 26.10, 0, 'OTP'], ['Budapest', 47.50, 19.04, 0, 'BUD'],
+    ['Gdansk', 54.35, 18.65, 1, 'GDN'], ['Valencia', 39.47, -0.38, 1, 'VLC'], ['Antwerp', 51.22, 4.40, 1, 'ANR'],
+    ['Le Havre', 49.49, 0.11, 1, 'LEH'], ['Bergen', 60.39, 5.32, 1, 'BGO'], ['Odesa', 46.48, 30.73, 1, 'ODS'],
+    // Middle East and Africa
+    ['Dubai', 25.20, 55.27, 1, 'DXB'], ['Cairo', 30.04, 31.24, 0, 'CAI'], ['Lagos', 6.45, 3.39, 1, 'LOS'],
+    ['Nairobi', -1.29, 36.82, 0, 'NBO'], ['Cape Town', -33.92, 18.42, 1, 'CPT'], ['Doha', 25.29, 51.53, 1, 'DOH'],
+    ['Abu Dhabi', 24.45, 54.38, 1, 'AUH'], ['Riyadh', 24.71, 46.68, 0, 'RUH'], ['Jeddah', 21.49, 39.19, 1, 'JED'],
+    ['Tel Aviv', 32.09, 34.78, 1, 'TLV'], ['Tehran', 35.69, 51.39, 0, 'IKA'], ['Johannesburg', -26.20, 28.05, 0, 'JNB'],
+    ['Casablanca', 33.57, -7.59, 1, 'CMN'], ['Addis Ababa', 9.03, 38.74, 0, 'ADD'], ['Accra', 5.56, -0.20, 1, 'ACC'],
+    ['Dakar', 14.72, -17.47, 1, 'DSS'], ['Durban', -29.86, 31.03, 1, 'DUR'], ['Dar es Salaam', -6.79, 39.21, 1, 'DAR'],
+    ['Mombasa', -4.04, 39.67, 1, 'MBA'], ['Algiers', 36.75, 3.06, 1, 'ALG'], ['Tunis', 36.81, 10.18, 1, 'TUN'],
+    ['Kinshasa', -4.44, 15.27, 0, 'FIH'], ['Luanda', -8.84, 13.23, 1, 'LAD'], ['Muscat', 23.59, 58.41, 1, 'MCT'],
+    ['Kuwait City', 29.38, 47.99, 1, 'KWI'], ['Amman', 31.95, 35.93, 0, 'AMM'], ['Alexandria', 31.20, 29.92, 1, 'HBE'],
+    ['Djibouti', 11.59, 43.15, 1, 'JIB'], ['Abidjan', 5.32, -4.03, 1, 'ABJ'], ['Port Louis', -20.16, 57.50, 1, 'MRU'],
+    // Asia
+    ['Mumbai', 19.08, 72.88, 1, 'BOM'], ['Delhi', 28.61, 77.21, 0, 'DEL'], ['Singapore', 1.29, 103.85, 1, 'SIN'],
+    ['Bangkok', 13.76, 100.50, 0, 'BKK'], ['Hong Kong', 22.32, 114.17, 1, 'HKG'], ['Shanghai', 31.23, 121.47, 1, 'PVG'],
+    ['Beijing', 39.90, 116.40, 0, 'PEK'], ['Seoul', 37.57, 126.98, 0, 'ICN'], ['Tokyo', 35.68, 139.69, 1, 'HND'],
+    ['Jakarta', -6.21, 106.85, 1, 'CGK'], ['Osaka', 34.69, 135.50, 1, 'KIX'], ['Busan', 35.18, 129.08, 1, 'PUS'],
+    ['Taipei', 25.03, 121.57, 0, 'TPE'], ['Kaohsiung', 22.63, 120.30, 1, 'KHH'], ['Manila', 14.60, 120.98, 1, 'MNL'],
+    ['Kuala Lumpur', 3.14, 101.69, 0, 'KUL'], ['Ho Chi Minh City', 10.82, 106.63, 1, 'SGN'], ['Hanoi', 21.03, 105.85, 0, 'HAN'],
+    ['Guangzhou', 23.13, 113.26, 1, 'CAN'], ['Shenzhen', 22.54, 114.06, 1, 'SZX'], ['Chengdu', 30.57, 104.07, 0, 'CTU'],
+    ['Xi\'an', 34.34, 108.94, 0, 'XIY'], ['Chongqing', 29.56, 106.55, 0, 'CKG'], ['Tianjin', 39.08, 117.20, 1, 'TSN'],
+    ['Qingdao', 36.07, 120.38, 1, 'TAO'], ['Kolkata', 22.57, 88.36, 1, 'CCU'], ['Chennai', 13.08, 80.27, 1, 'MAA'],
+    ['Bangalore', 12.97, 77.59, 0, 'BLR'], ['Hyderabad', 17.39, 78.49, 0, 'HYD'], ['Karachi', 24.86, 67.01, 1, 'KHI'],
+    ['Dhaka', 23.81, 90.41, 0, 'DAC'], ['Colombo', 6.93, 79.86, 1, 'CMB'], ['Kathmandu', 27.72, 85.32, 0, 'KTM'],
+    ['Almaty', 43.24, 76.89, 0, 'ALA'], ['Tashkent', 41.30, 69.24, 0, 'TAS'], ['Ulaanbaatar', 47.89, 106.91, 0, 'ULN'],
+    ['Sapporo', 43.06, 141.35, 0, 'CTS'], ['Fukuoka', 33.59, 130.40, 1, 'FUK'], ['Phnom Penh', 11.56, 104.93, 0, 'PNH'],
+    ['Yangon', 16.84, 96.17, 1, 'RGN'], ['Cebu', 10.32, 123.89, 1, 'CEB'], ['Vladivostok', 43.12, 131.89, 1, 'VVO'],
+    ['Lahore', 31.55, 74.34, 0, 'LHE'], ['Kochi', 9.93, 76.27, 1, 'COK'], ['Surabaya', -7.25, 112.75, 1, 'SUB'],
+    ['Denpasar', -8.65, 115.22, 1, 'DPS'], ['Male', 4.18, 73.51, 1, 'MLE'],
+    // Oceania and Pacific
+    ['Sydney', -33.87, 151.21, 1, 'SYD'], ['Perth', -31.95, 115.86, 1, 'PER'], ['Auckland', -36.85, 174.76, 1, 'AKL'],
+    ['Melbourne', -37.81, 144.96, 1, 'MEL'], ['Brisbane', -27.47, 153.03, 1, 'BNE'], ['Adelaide', -34.93, 138.60, 1, 'ADL'],
+    ['Darwin', -12.46, 130.84, 1, 'DRW'], ['Wellington', -41.29, 174.78, 1, 'WLG'], ['Christchurch', -43.53, 172.64, 0, 'CHC'],
+    ['Nadi', -17.76, 177.44, 1, 'NAN'], ['Port Moresby', -9.44, 147.18, 1, 'POM'], ['Cairns', -16.92, 145.77, 1, 'CNS'],
+    ['Papeete', -17.55, -149.56, 1, 'PPT'], ['Guam', 13.44, 144.79, 1, 'GUM']
   ];
   const START_COUNT = 6;
 
@@ -191,14 +274,15 @@
   }
   function newState(gameMode) {
     const cities = CITY_DATA.map((c, i) => ({
-      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: !!c[3],
+      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: c[3], code: c[4],
       active: i < START_COUNT, queue: [], overload: 0, level: 1, spawnT: Math.random() * 3
     }));
     return {
       gameMode: gameMode || 'career',
       cities, routes: [], vehicles: [], money: gameMode === 'expansion' ? 600 : 750, delivered: 0, time: 0, week: 1,
       speed: 1, paused: false, mode: 'plane', selected: null, selectedRoute: null,
-      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0, pending: null
+      nextUnlock: WEEK_LEN, over: false, hopCache: new Map(), revenueWeek: 0, pending: null,
+      canals: new Set(), selectedCanal: null
     };
   }
 
@@ -239,17 +323,60 @@
   const FW = 1440, FH = 720;          // fine raster, 0.25 degree pixels
   const GW = FW, GH = FH;             // ships route on the fine raster itself
   let fine = null, sea = null, raw = null;
+  // free straits and rivers, always open
   const PASSAGES = [
     [[-9, 35.9], [-5.6, 35.95], [-2, 36.3]],                                  // Gibraltar
-    [[32.3, 31.6], [32.55, 30.2], [32.6, 29.8], [33.4, 28.2], [34.5, 27], [39, 20], [43.3, 12.6], [44.5, 12], [46, 12]], // Suez and Red Sea
-    [[-80.2, 9.6], [-79.9, 9.2], [-79.6, 8.9], [-79.5, 8.3], [-79.4, 7.5]],  // Panama
+    [[33.4, 28.2], [34.5, 27], [39, 20], [43.3, 12.6], [44.5, 12], [46, 12]], // Red Sea and Bab el Mandeb
     [[25.5, 39.9], [26.4, 40.15], [26.7, 40.4], [27.5, 40.7], [28.9, 41], [29.1, 41.2], [29.3, 41.6], [29.5, 42]], // Dardanelles and Bosphorus
     [[96, 7], [98.5, 5.5], [100.5, 3.2], [102.5, 1.6], [103.6, 1.15], [104.4, 1.25], [105.5, 1.6]], // Malacca and Singapore
     [[-6, 49.8], [-1, 50.3], [1.4, 50.9], [2.4, 51.4], [3.5, 52.3]],         // English Channel
     [[-125, 48.4], [-123.5, 48.25], [-123.1, 48.6], [-123.4, 49.1]],        // Juan de Fuca to Vancouver
     [[-58.3, -34.55], [-57.5, -34.9], [-56.5, -35.1], [-55, -35.3], [-54, -35.6]], // Rio de la Plata
-    [[-150.1, 61.1], [-151, 60.6], [-151.7, 60.1], [-152.2, 59.4], [-152, 58.6], [-151.5, 58]] // Cook Inlet
+    [[-150.1, 61.1], [-151, 60.6], [-151.7, 60.1], [-152.2, 59.4], [-152, 58.6], [-151.5, 58]], // Cook Inlet
+    [[8.0, 54.0], [8.9, 53.9], [9.5, 53.7], [9.99, 53.55]],                // Elbe to Hamburg
+    [[3.4, 51.6], [4.0, 51.3], [4.4, 51.22]],                                // Scheldt to Antwerp
+    [[10.5, 57.7], [11.5, 57.0], [12.3, 56.2], [12.7, 55.7], [12.9, 55.3], [13.5, 55.0], [14.5, 55.2]], // Kattegat and Oresund to the Baltic
+    [[-73.55, 45.5], [-72.5, 46.2], [-71.2, 46.8], [-70.2, 47.4], [-69, 48.3], [-67.5, 49.0], [-66, 49.3], [-64.5, 49.2], [-63, 48.7], [-61.5, 48.0]], // St. Lawrence River to Montreal
+    [[-84.9, 46.7], [-84.4, 46.3], [-84.0, 46.0], [-83.7, 45.9]],           // St. Marys River, Superior to Huron
+    [[-84.0, 45.85], [-84.7, 45.85], [-85.3, 45.6]],                         // Straits of Mackinac, Huron to Michigan
+    [[-82.3, 43.4], [-82.45, 42.9], [-82.6, 42.6], [-83.05, 42.33], [-83.15, 42.0], [-82.6, 41.8]], // St. Clair and Detroit Rivers
+    [[-122.4, 37.8], [-122.0, 38.05], [-121.5, 38.58]]                       // Bay to Sacramento area
   ];
+  // GREEN PHONE EDIT: canals you buy. Each one opens a shortcut between seas.
+  const CANALS = [
+    { id: 'panama', name: 'Panama Canal', price: 1200, at: [-79.7, 9.15],
+      line: [[-80.2, 9.6], [-79.9, 9.2], [-79.6, 8.9], [-79.5, 8.3], [-79.4, 7.5]],
+      blurb: 'Links the Atlantic and the Pacific. Skips the long trip around South America.' },
+    { id: 'suez', name: 'Suez Canal', price: 1200, at: [32.45, 30.6],
+      line: [[32.3, 31.6], [32.55, 30.2], [32.6, 29.8], [33.4, 28.2]],
+      blurb: 'Links the Mediterranean and the Red Sea. Skips the long trip around Africa.' },
+    { id: 'kiel', name: 'Kiel Canal', price: 600, at: [9.6, 54.15],
+      line: [[8.9, 53.9], [9.15, 53.9], [9.7, 54.2], [10.15, 54.35], [10.6, 54.6]],
+      blurb: 'Cuts across Denmark\'s neck between the North Sea and the Baltic.' },
+    { id: 'seaway', name: 'St. Lawrence Seaway', price: 900, at: [-75.2, 44.85],
+      line: [[-77.0, 43.7], [-76.3, 44.15], [-75.5, 44.7], [-74.7, 45.0], [-73.55, 45.5]],
+      blurb: 'Locks from Montreal up to Lake Ontario. Opens the Great Lakes to the ocean.' },
+    { id: 'welland', name: 'Welland Canal', price: 500, at: [-79.2, 43.05],
+      line: [[-79.3, 42.85], [-79.22, 43.0], [-79.25, 43.35]],
+      blurb: 'Climbs around Niagara Falls between Lake Erie and Lake Ontario.' }
+  ];
+  const LAKES = [
+    [[-92.1, 46.7], [-91.0, 47.0], [-89.6, 47.6], [-89.0, 48.0], [-88.2, 48.9], [-87.0, 48.8], [-86.0, 48.7], [-85.0, 47.9],
+     [-84.8, 47.0], [-84.5, 46.5], [-85.5, 46.7], [-86.6, 46.45], [-87.6, 46.5], [-88.4, 47.3], [-89.6, 46.8], [-90.8, 46.6]], // Superior
+    [[-87.6, 41.7], [-86.8, 41.8], [-86.3, 42.4], [-86.2, 43.3], [-86.5, 44.0], [-86.0, 44.8], [-85.4, 45.2], [-84.8, 45.8],
+     [-85.6, 45.9], [-86.5, 45.8], [-87.3, 45.2], [-87.7, 44.6], [-87.6, 43.6], [-87.9, 43.0], [-87.8, 42.4]], // Michigan
+    [[-84.6, 45.9], [-84.0, 46.0], [-83.0, 45.9], [-81.7, 45.9], [-80.6, 45.9], [-80.0, 45.3], [-80.3, 44.6], [-81.3, 44.9],
+     [-81.7, 44.2], [-81.7, 43.6], [-82.4, 43.0], [-82.6, 43.6], [-83.4, 43.9], [-83.3, 44.3], [-83.4, 45.1], [-84.4, 45.6]], // Huron
+    [[-83.4, 41.7], [-82.7, 41.45], [-81.7, 41.45], [-80.5, 41.95], [-79.8, 42.25], [-79.0, 42.7], [-78.85, 42.95], [-79.3, 42.95],
+     [-80.4, 42.6], [-81.3, 42.65], [-82.0, 42.25], [-83.1, 42.05]], // Erie
+    [[-79.8, 43.3], [-79.4, 43.65], [-78.7, 43.9], [-77.5, 44.0], [-76.4, 44.2], [-76.2, 43.6], [-77.2, 43.3], [-78.5, 43.35], [-79.2, 43.2]] // Ontario
+  ];
+  // d3 wants small polygons wound one way; flip any ring that would cover the whole globe
+  const LAKE_FEATURE = { type: 'MultiPolygon', coordinates: LAKES.map(ring => {
+    const r = [...ring, ring[0]];
+    return d3.geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? [r.slice().reverse()] : [r];
+  }) };
+  let baseFine = null, baseRaw = null;
   const fIdx = (lon, lat) => {
     const i = ((Math.floor((lon + 180) * 4) % FW) + FW) % FW;
     const j = Math.max(0, Math.min(FH - 1, Math.floor((90 - lat) * 4)));
@@ -259,12 +386,15 @@
     return fIdx(lon, lat);
   }
   function cellCenter(c) { return [(c % GW) / 4 - 180 + 0.125, 90 - Math.floor(c / GW) / 4 - 0.125]; }
-  function eachPassagePoint(fn) {
-    for (const line of PASSAGES) for (let k = 0; k < line.length - 1; k++) {
+  function eachLinePoint(lines, fn) {
+    for (const line of lines) for (let k = 0; k < line.length - 1; k++) {
       const f = d3.geoInterpolate(line[k], line[k + 1]);
       const n = Math.max(4, Math.ceil(d3.geoDistance(line[k], line[k + 1]) * 6371 / 5));
       for (let t = 0; t <= n; t++) fn(f(t / n));
     }
+  }
+  function carve(lines, fa, ra) {
+    eachLinePoint(lines, q => { for (const [dx, dy] of [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) { const k = fIdx(q[0] + dx, q[1] + dy); fa[k] = 1; ra[k] = 1; } });
   }
   function buildSea() {
     const off = document.createElement('canvas'); off.width = FW; off.height = FH;
@@ -272,27 +402,39 @@
     const eq = d3.geoEquirectangular().scale(FW / (2 * Math.PI)).translate([FW / 2, FH / 2]);
     o.fillStyle = '#000'; o.beginPath(); d3.geoPath(eq, o)(land); o.fill();
     const px = o.getImageData(0, 0, FW, FH).data;
-    raw = new Uint8Array(FW * FH);
-    for (let k = 0; k < FW * FH; k++) raw[k] = px[k * 4 + 3] > 0 ? 0 : 1; // any land coverage counts as land
+    // the Great Lakes, drawn separately so the coastline safety margin does not shrink them away
+    o.clearRect(0, 0, FW, FH); o.beginPath(); d3.geoPath(eq, o)(LAKE_FEATURE); o.fill();
+    const lk = o.getImageData(0, 0, FW, FH).data;
+    const rw = new Uint8Array(FW * FH);
+    for (let k = 0; k < FW * FH; k++) rw[k] = px[k * 4 + 3] > 0 ? 0 : 1; // any land coverage counts as land
     // grow land by one pixel as a safety margin
-    fine = new Uint8Array(FW * FH);
+    const fn = new Uint8Array(FW * FH);
     for (let j = 0; j < FH; j++) {
       const lat = 90 - (j + 0.5) / 4;
       for (let i = 0; i < FW; i++) {
-        let w = raw[j * FW + i] && lat < 72 && lat > -62;
+        let w = rw[j * FW + i] && lat < 72 && lat > -62;
         for (let dj = -1; dj <= 1 && w; dj++) for (let di = -1; di <= 1 && w; di++) {
           const nj = j + dj; if (nj < 0 || nj >= FH) continue;
-          if (!raw[nj * FW + ((i + di + FW) % FW)]) w = false;
+          if (!rw[nj * FW + ((i + di + FW) % FW)]) w = false;
         }
-        fine[j * FW + i] = w ? 1 : 0;
+        fn[j * FW + i] = w ? 1 : 0;
       }
     }
-    // canals and straits: a narrow cross shaped carve, so the channel stays 4 connected but never opens wide land
-    eachPassagePoint(q => { for (const [dx, dy] of [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]]) { const k = fIdx(q[0] + dx, q[1] + dy); fine[k] = 1; raw[k] = 1; } });
+    for (let k = 0; k < FW * FH; k++) if (lk[k * 4 + 3] >= 128) { fn[k] = 1; rw[k] = 1; }
+    carve(PASSAGES, fn, rw);
+    baseFine = fn; baseRaw = rw;
+    applyCanals(new Set());
+  }
+  // rebuild the sailable water with whichever canals are owned
+  function applyCanals(owned) {
+    if (!baseFine) return;
+    fine = baseFine.slice(); raw = baseRaw.slice();
+    carve(CANALS.filter(c => owned.has(c.id)).map(c => c.line), fine, raw);
     sea = fine;
-    // keep only water connected to the open ocean
-    const seen = new Uint8Array(GW * GH), stack = [cellOf(-20, -40)];
-    seen[stack[0]] = 1;
+    // keep only water connected to the ocean or to the Great Lakes
+    const seen = new Uint8Array(GW * GH);
+    const stack = [cellOf(-20, -40), cellOf(-88, 47.6), cellOf(-87, 43.5), cellOf(-77.5, 43.7)].filter(c => sea[c]);
+    for (const c of stack) seen[c] = 1;
     while (stack.length) {
       const c = stack.pop(), i = c % GW, j = Math.floor(c / GW);
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -452,7 +594,10 @@
       if (!ca.port || !cb.port) { toast('Ships need a port at both ends'); return; }
       if (!sea) { toast('Ocean map still loading, try again in a moment'); return; }
       pts = seaPath(ca, cb);
-      if (!pts) { toast('No sea route between those ports'); return; }
+      if (!pts) {
+        toast(ca.port === 2 || cb.port === 2 ? 'Great Lakes ports need the St. Lawrence Seaway (and Welland Canal for Lake Erie and beyond)' : 'No sea route between those ports yet');
+        return;
+      }
     }
     const geom = makeGeom(pts);
     S.pending = { a: ca.id, b: cb.id, mode, geom, cost: routeCost(ca, cb, mode, geom.dist) };
@@ -638,8 +783,26 @@
       ctx.fillStyle = COL.land; ctx.fill();
       ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
       // canals and straits drawn as water so ships visibly sail through them
+      ctx.beginPath(); path(LAKE_FEATURE);
+      ctx.fillStyle = COL.ocean; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = COL.landEdge; ctx.stroke();
       ctx.beginPath(); path({ type: 'MultiLineString', coordinates: PASSAGES });
       ctx.lineWidth = 2.5; ctx.strokeStyle = COL.ocean; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      // canals: water when owned, dashed when still for sale
+      for (const cn of CANALS) {
+        const owned = S.canals.has(cn.id);
+        ctx.beginPath(); path({ type: 'LineString', coordinates: cn.line });
+        ctx.lineWidth = owned ? 3 : 2; ctx.strokeStyle = owned ? COL.ship : COL.muted;
+        ctx.setLineDash(owned ? [] : [3, 3]); ctx.stroke(); ctx.setLineDash([]);
+        if (!visible(cn.at[0], cn.at[1])) continue;
+        const [x, y] = projection(cn.at), sel = S.selectedCanal === cn;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = owned ? COL.ship : '#fff'; ctx.strokeStyle = sel ? COL.ink : COL.ship; ctx.lineWidth = sel ? 2.5 : 1.8;
+        ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10); ctx.restore();
+        if (sel || zoom > 1.8) {
+          ctx.font = '600 10px system-ui'; ctx.fillStyle = COL.ship;
+          ctx.fillText(cn.name + (owned ? '' : ' $' + cn.price), x + 9, y - 6);
+        }
+      }
     }
     // routes
     if (S.pending) {
@@ -712,11 +875,13 @@
     const sel = S.selected === c.id;
     ctx.globalAlpha = sel ? 1 : 0.55;
     ctx.beginPath();
-    if (c.port) ctx.rect(x - 5, y - 5, 10, 10); else ctx.arc(x, y, 5, 0, Math.PI * 2);
+    if (c.port) ctx.rect(x - 4, y - 4, 8, 8); else ctx.arc(x, y, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = COL.muted; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.font = '500 10px system-ui'; ctx.fillStyle = COL.muted;
-    ctx.fillText(c.name + ' $' + cityPrice(c), x + 8, y + 4);
+    ctx.lineWidth = 1.3; ctx.strokeStyle = COL.muted; ctx.stroke();
+    if (sel || zoom > 3.2) {
+      ctx.font = '500 10px system-ui'; ctx.fillStyle = COL.muted;
+      ctx.fillText(sel ? c.name + ' $' + cityPrice(c) : c.code, x + 6, y + 4);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -784,7 +949,13 @@
   function renderSheet() {
     const title = $('sheetTitle'), text = $('sheetText'), row = $('sheetButtons');
     row.innerHTML = '';
-    if (S.pending) {
+    if (S.selectedCanal) {
+      const cn = S.selectedCanal, owned = S.canals.has(cn.id);
+      title.textContent = cn.name;
+      text.textContent = cn.blurb + (owned ? ' You own it, so your ships use it.' : ' Buy it and your ships can sail through.');
+      if (!owned) row.append(btn('Buy canal $' + cn.price, () => buyCanal(cn), S.money < cn.price));
+      row.append(btn('Done', () => { S.selectedCanal = null; renderSheet(); }));
+    } else if (S.pending) {
       const pr = S.pending, a = S.cities[pr.a], b = S.cities[pr.b], kind = VEH[pr.mode], spec = kind.classes[0];
       const wait = (from, to) => {
         const n = { pax: 0, mail: 0, freight: 0 };
@@ -817,7 +988,7 @@
     } else if (S.selected !== null && !S.cities[S.selected].active) {
       const c = S.cities[S.selected];
       const price = cityPrice(c);
-      title.textContent = c.name + (c.port ? ' (port)' : '');
+      title.textContent = c.name + ' (' + c.code + ')' + (c.port === 2 ? ' lake port' : c.port ? ' port' : '');
       text.textContent = 'Locked. Buy access for $' + price + ' to start serving ' + c.name + '.' +
         (c.port ? ' It has a port, so ships can dock here.' : '');
       row.append(btn('Buy access $' + price, () => {
@@ -830,7 +1001,7 @@
       const c = S.cities[S.selected];
       const counts = { pax: 0, mail: 0, freight: 0 };
       for (const it of c.queue) counts[it.type]++;
-      title.textContent = c.name + (c.port ? ' (port)' : '');
+      title.textContent = c.name + ' (' + c.code + ')' + (c.port === 2 ? ' lake port' : c.port ? ' port' : '');
       text.textContent = cityText(c);
       if (c.level < MAX_LEVEL) {
         const b = btn('Upgrade airport $' + upgradeCost(c) + ' (' + capOf(c) + ' to ' + (capOf(c) + CAP_STEP) + ')', () => upgradeCity(c), S.money < upgradeCost(c));
@@ -886,9 +1057,36 @@
     return best;
   }
 
+  function canalAt(x, y) {
+    for (const cn of CANALS) {
+      if (!visible(cn.at[0], cn.at[1])) continue;
+      const [cx, cy] = projection(cn.at);
+      if (Math.hypot(cx - x, cy - y) < 16) return cn;
+    }
+    return null;
+  }
+  function buyCanal(cn) {
+    if (S.canals.has(cn.id)) return;
+    if (S.money < cn.price) { toast('Need $' + cn.price); return; }
+    S.money -= cn.price; S.canals.add(cn.id);
+    applyCanals(S.canals);
+    // ships take the shortcut right away if it is shorter
+    let moved = 0;
+    for (const r of S.routes) if (r.mode === 'ship') {
+      const pts = seaPath(S.cities[r.a], S.cities[r.b]);
+      if (!pts) continue;
+      const g = makeGeom(pts);
+      if (g.dist < r.dist - 50) { r.geom = g; r.dist = g.dist; moved++; }
+    }
+    toast(cn.name + ' opened' + (moved ? ', ' + moved + ' shipping lane' + (moved > 1 ? 's' : '') + ' rerouted' : ''));
+    S.selectedCanal = null; renderSheet();
+  }
   function tap(x, y) {
     if (S.over) return;
     if (S.pending) { S.pending = null; }
+    S.selectedCanal = null;
+    const cn = canalAt(x, y);
+    if (cn) { S.selectedCanal = cn; S.selected = null; S.selectedRoute = null; renderSheet(); return; }
     const c = cityAt(x, y);
     if (c) {
       if (!c.active) { S.selected = S.selected === c.id ? null : c.id; S.selectedRoute = null; }
@@ -957,6 +1155,7 @@
   };
   function begin(gameMode) {
     S = newState(gameMode);
+    applyCanals(S.canals);
     $('startScreen').classList.add('hidden'); $('endScreen').classList.add('hidden');
     $('speedBtn').textContent = '1x'; $('speedBtn').classList.remove('on');
     setMode('plane'); renderSheet(); focusStart(); running = true;
@@ -1003,7 +1202,7 @@
   }
 
   // GREEN PHONE EDIT: debug hook for testing
-  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom, losClear, PASSAGES, get fine() { return fine; }, get sea() { return sea; } };
+  window.SKYFREIGHT = { get state() { return S; }, projection, tap, seaPath, makeGeom, losClear, PASSAGES, CANALS, applyCanals, buyCanal, LAKE_FEATURE, get fine() { return fine; }, get baseRaw() { return baseRaw; }, get sea() { return sea; } };
   S = newState();
   window.addEventListener('resize', resize);
   resize(); focusStart(); renderSheet();
