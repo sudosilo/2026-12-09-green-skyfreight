@@ -53,6 +53,8 @@
   .chip { display: inline-flex; align-items: center; gap: 5px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .zoombar { position: fixed; right: 10px; top: 64px; z-index: 5; display: flex; flex-direction: column; gap: 6px; }
+  .zoombar button { width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); top: 76px; z-index: 7;
     background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px;
     opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90vw; text-align: center; }
@@ -91,6 +93,7 @@
   <div class="row" id="sheetButtons"></div>
 </div>
 
+<div class="zoombar"><button id="zoomIn">+</button><button id="zoomOut">&minus;</button></div>
 <div class="toast" id="toast"></div>
 
 <div class="overlay" id="startScreen">
@@ -99,7 +102,7 @@
     <p>Run a global logistics network. Passengers and mail want speed, so they fly. Freight piles up at ports, and ships haul it by the boatload.</p>
     <p>Planes are fast and small. Ships are slow and huge, sail only between ports, and need open water. Cargo transfers between routes on its own.</p>
     <p>If a city stays overcrowded too long, the network collapses.</p>
-    <p>Career mode: every city is on the map, and you buy access to the ones you want. Expansion mode: a new city joins on its own every week.</p>
+    <p>Career mode: buy access to the cities you want. Big hubs are always for sale, and the smaller airports around a hub open up once you own it. Expansion mode: a new city joins on its own every week.</p>
     <button class="on" id="careerBtn">Career mode</button>
     <button id="expansionBtn">Expansion mode</button>
   </div>
@@ -265,16 +268,41 @@
   const projection = d3.geoOrthographic().clipAngle(90).precision(0.5);
   const path = d3.geoPath(projection, ctx);
   let baseScale = 1, zoom = 1;
+  const MAX_ZOOM = 14; // GREEN PHONE EDIT: zoom in close enough to tell neighboring airports apart
 
   let S;
   // GREEN PHONE EDIT: two game modes, career (buy cities) and expansion (weekly unlock)
+  // GREEN PHONE EDIT: hubs are always for sale in career mode; every smaller airport belongs to its nearest hub
+  // and only opens up once you own that hub, so the network grows outward step by step
+  const HUBS = new Set(['JFK', 'ORD', 'LHR', 'RTM', 'MAD', 'MIA', 'ATL', 'LAX', 'DFW', 'DEN', 'SFO', 'SEA', 'IAH', 'BOS',
+    'MSP', 'PHX', 'DTW', 'IAD', 'HNL', 'ANC', 'YYZ', 'YVR', 'YUL', 'MEX', 'PTY', 'BOG', 'LIM', 'GRU', 'EZE', 'SCL',
+    'CDG', 'FCO', 'BER', 'SVO', 'IST', 'KEF', 'FRA', 'AMS', 'CPH', 'ATH', 'DXB', 'CAI', 'LOS', 'NBO', 'CPT', 'JNB',
+    'DOH', 'JED', 'CMN', 'BOM', 'DEL', 'SIN', 'BKK', 'HKG', 'PVG', 'PEK', 'ICN', 'HND', 'CGK', 'MNL', 'SYD', 'PER',
+    'AKL', 'CCU', 'KHI']);
+  const PARENT = CITY_DATA.map((c, i) => {
+    if (HUBS.has(c[4])) return -1;
+    let best = -1, bd = Infinity;
+    CITY_DATA.forEach((h, j) => {
+      if (!HUBS.has(h[4])) return;
+      const d = d3.geoDistance([c[2], c[1]], [h[2], h[1]]);
+      if (d < bd) { bd = d; best = j; }
+    });
+    return best;
+  });
+  // can this locked city be bought right now?
+  function available(c) {
+    if (c.active) return true;
+    if (S.gameMode !== 'career') return false;
+    return c.parent < 0 || S.cities[c.parent].active;
+  }
   function cityPrice(c) {
     const owned = S.cities.filter(x => x.active).length;
-    return Math.round(120 + owned * 30 + (c.port ? 40 : 0));
+    const base = 120 + owned * 30 + (c.port ? 40 : 0);
+    return Math.round(c.parent < 0 ? base : base * 0.6);
   }
   function newState(gameMode) {
     const cities = CITY_DATA.map((c, i) => ({
-      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: c[3], code: c[4],
+      id: i, name: c[0], lat: PORT_FIX[i] ? PORT_FIX[i][1] : c[1], lon: PORT_FIX[i] ? PORT_FIX[i][0] : c[2], port: c[3], code: c[4], parent: PARENT[i],
       active: i < START_COUNT, queue: [], overload: 0, level: 1, spawnT: Math.random() * 3
     }));
     return {
@@ -340,7 +368,9 @@
     [[-84.9, 46.7], [-84.4, 46.3], [-84.0, 46.0], [-83.7, 45.9]],           // St. Marys River, Superior to Huron
     [[-84.0, 45.85], [-84.7, 45.85], [-85.3, 45.6]],                         // Straits of Mackinac, Huron to Michigan
     [[-82.3, 43.4], [-82.45, 42.9], [-82.6, 42.6], [-83.05, 42.33], [-83.15, 42.0], [-82.6, 41.8]], // St. Clair and Detroit Rivers
-    [[-122.4, 37.8], [-122.0, 38.05], [-121.5, 38.58]]                       // Bay to Sacramento area
+    [[-122.4, 37.8], [-122.0, 38.05], [-121.5, 38.58]],                      // Bay to Sacramento area
+    [[-75.8, 36.95], [-76.1, 37.4], [-76.3, 38.0], [-76.4, 38.6], [-76.45, 39.2]], // Chesapeake Bay to Baltimore
+    [[57.5, 25.0], [56.6, 26.3], [55.5, 26.6], [53, 27.2], [50.8, 28.3], [49.3, 29.2], [48.2, 29.45]] // Hormuz and the Persian Gulf
   ];
   // GREEN PHONE EDIT: canals you buy. Each one opens a shortcut between seas.
   const CANALS = [
@@ -420,7 +450,7 @@
         fn[j * FW + i] = w ? 1 : 0;
       }
     }
-    for (let k = 0; k < FW * FH; k++) if (lk[k * 4 + 3] >= 128) { fn[k] = 1; rw[k] = 1; }
+    for (let k = 0; k < FW * FH; k++) if (lk[k * 4 + 3] >= 250) { fn[k] = 1; rw[k] = 1; } // only pixels fully inside a lake
     carve(PASSAGES, fn, rw);
     baseFine = fn; baseRaw = rw;
     applyCanals(new Set());
@@ -475,7 +505,7 @@
   function losClear(p, q, ok) {
     ok = ok || (c => fine[c]);
     const d = d3.geoDistance(p, q) * 6371;
-    const n = Math.max(2, Math.ceil(d / 6));
+    const n = Math.max(2, Math.ceil(d / 3));
     const f = d3.geoInterpolate(p, q);
     for (let k = 1; k < n; k++) { const m = f(k / n); if (!ok(fIdx(m[0], m[1]))) return false; }
     return true;
@@ -835,7 +865,7 @@
       if (!visible(c.lon, c.lat)) continue;
       const [x, y] = projection([c.lon, c.lat]);
       if (c.active) drawCity(c, x, y);
-      else if (S.gameMode === 'career') drawLockedCity(c, x, y);
+      else if (available(c)) drawLockedCity(c, x, y);
     }
     // pending selection line
     for (const f of floaters) {
@@ -989,12 +1019,14 @@
       const c = S.cities[S.selected];
       const price = cityPrice(c);
       title.textContent = c.name + ' (' + c.code + ')' + (c.port === 2 ? ' lake port' : c.port ? ' port' : '');
-      text.textContent = 'Locked. Buy access for $' + price + ' to start serving ' + c.name + '.' +
+      text.textContent = (c.parent < 0 ? 'Hub airport. ' : 'Regional airport near ' + S.cities[c.parent].name + '. ') +
+        'Buy access for $' + price + ' to start serving ' + c.name + '.' +
         (c.port ? ' It has a port, so ships can dock here.' : '');
       row.append(btn('Buy access $' + price, () => {
         if (S.money < price) { toast('Need $' + price); return; }
         S.money -= price; c.active = true; c.spawnT = 2; S.selected = null;
-        toast(c.name + ' joined your network'); renderSheet();
+        const opened = c.parent < 0 ? S.cities.filter(x => x.parent === c.id && !x.active).length : 0;
+        toast(c.name + ' joined your network' + (opened ? ', ' + opened + ' nearby airports now open' : '')); renderSheet();
       }, S.money < price));
       row.append(btn('Cancel', () => { S.selected = null; renderSheet(); }));
     } else if (S.selected !== null) {
@@ -1036,7 +1068,7 @@
   function cityAt(x, y) {
     let best = null, bd = 22;
     for (const c of S.cities) {
-      if ((!c.active && S.gameMode !== 'career') || !visible(c.lon, c.lat)) continue;
+      if (!available(c) || !visible(c.lon, c.lat)) continue;
       const [cx, cy] = projection([c.lon, c.lat]);
       const d = Math.hypot(cx - x, cy - y);
       if (d < bd) { bd = d; best = c; }
@@ -1118,7 +1150,7 @@
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2 && pinchStart) {
       const [p, q] = [...pts.values()];
-      zoom = Math.max(0.7, Math.min(4, pinchStart.zoom * Math.hypot(p.x - q.x, p.y - q.y) / pinchStart.d));
+      zoom = Math.max(0.7, Math.min(MAX_ZOOM, pinchStart.zoom * Math.hypot(p.x - q.x, p.y - q.y) / pinchStart.d));
       applyZoom();
     } else if (dragStart) {
       const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
@@ -1140,12 +1172,14 @@
   canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    zoom = Math.max(0.7, Math.min(4, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); applyZoom();
+    zoom = Math.max(0.7, Math.min(MAX_ZOOM, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); applyZoom();
   }, { passive: false });
 
   $('modePlane').onclick = () => setMode('plane');
   $('modeShip').onclick = () => setMode('ship');
   $('modeCargo').onclick = () => setMode('cargo');
+  $('zoomIn').onclick = () => { zoom = Math.min(MAX_ZOOM, zoom * 1.5); applyZoom(); };
+  $('zoomOut').onclick = () => { zoom = Math.max(0.7, zoom / 1.5); applyZoom(); };
   const SPEEDS = [1, 2, 3, 0];
   $('speedBtn').onclick = () => {
     const i = (SPEEDS.indexOf(S.speed) + 1) % SPEEDS.length;
